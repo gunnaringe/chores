@@ -83,6 +83,7 @@ const THEME_OPTIONS = [
   { value: "mission-base", labelKey: "settings.themeMissionBase" },
   { value: "block-world", labelKey: "settings.themeBlockWorld" },
   { value: "cozy-home", labelKey: "settings.themeCozyHome" },
+  { value: "christmas", labelKey: "settings.themeChristmas" },
 ];
 export function renderThemeSwitcher() {
   const current = getTheme();
