@@ -412,8 +412,8 @@ OS's light/dark setting, which is all the app did before this option
 existed), **Light**, **Dark**, **Retro**, **Playful**, **Hacker**, **High
 Contrast**, **Fairytale Forest**, **Pirate Map**,
 **Underwater World**, **Robot Workshop**, **Cabin & Outdoors**, **Monster
-Lab**, **Dinosaur Park**, **Mission Base**, **Block World**, and **Cozy
-Home**. Like the language and currency choices, it's purely a
+Lab**, **Dinosaur Park**, **Mission Base**, **Block World**, **Cozy
+Home**, and **Christmas**. Like the language and currency choices, it's purely a
 `localStorage` preference on that device and never reaches the server.
 Each theme is a block of CSS custom properties in `web/app.css`
 (`:root[data-theme="..."]`); add one there and an entry in `THEME_OPTIONS`
@@ -425,6 +425,16 @@ theme on clock.apphub.casa — the VT323 pixel font (self-hosted in
 `$ ` prompt and blinking cursor on screen titles — plus a faint pixel-alien
 background tile and an alien in the all-done banner. It absorbed the old
 Space Invaders theme; a stored `space-invaders` choice is read as `hacker`.
+
+**Christmas** is the other one, after the Christmas theme on
+clock.apphub.casa: warm brown and cream with metallic gold for buttons and
+headings, screen titles in Dancing Script Bold (self-hosted in `web/fonts/`)
+with a twinkling star, candlelit bokeh behind the cards, a light string
+under the app bar, snow on every card and on the tab bar (along the bottom
+of the window on a wide screen), and falling snow drawn on a canvas by
+`web/app/snow.js` (~30 fps, at most 80 crystals, never with reduced motion;
+it watches `data-theme` and only exists while the theme is picked). The
+drawings are SVG data URIs in `web/app.css`, like `--bg-pattern`.
 
 Most of the newer themes also set `--bg-pattern`, a repeating decorative
 background tile drawn as an inline SVG data URI rather than a separate

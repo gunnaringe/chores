@@ -6,6 +6,7 @@
 import { loadAuth, loadFamilyData, loadMembership, loadPushConfig, selectMembership, setFamilyId, setUserId, state, withError } from "./state.js";
 import { applyTheme, getTheme } from "./helpers.js";
 import { bootDashboard, isDashboardRoute } from "./dashboard.js";
+import { startSnow } from "./snow.js";
 
 // Read-only fields holding something to copy (invite links, dashboard
 // keys, tokens) select their whole value on click. Delegated from here
@@ -30,6 +31,7 @@ if (window.matchMedia) {
     if (!getTheme()) applyTheme();
   });
 }
+startSnow();
 
 if (isDashboardRoute()) {
   bootDashboard();

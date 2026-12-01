@@ -89,6 +89,7 @@ const THEMES = [
   "mission-base",
   "block-world",
   "cozy-home",
+  "christmas",
 ];
 
 export function getTheme() {

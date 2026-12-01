@@ -22,6 +22,24 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* Dancing Script Bold (SIL OFL, see fonts/OFL-DancingScript.txt) for the
+   Christmas theme's headings, same files as clock.apphub.casa. Only fetched
+   when that theme shows a heading in it. */
+@font-face {
+  font-family: "Dancing Script";
+  font-weight: 700;
+  font-display: swap;
+  src: url(/fonts/dancing-script-bold-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Dancing Script";
+  font-weight: 700;
+  font-display: swap;
+  src: url(/fonts/dancing-script-bold-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   color-scheme: light dark;
 
@@ -886,6 +904,53 @@
   --pill-optional-fg: #7a4a30;
 
   color-scheme: light;
+}
+
+/* Christmas, after the Christmas theme on clock.apphub.casa: a warm, dark
+   room lit by candles and tree lights. Cream text, champagne gold for
+   whatever stands out, and red and green kept to what means done / not
+   done. The parts that aren't tokens (bokeh, lights, snow, script
+   headings) are under "christmas theme extras" at the end of this file. */
+:root[data-theme="christmas"] {
+  --bg: #1c1412;
+  --surface: #2b201b;
+  --card: #2b201b;
+  --surface-sunken: #382a22;
+  --text: #fbf3e6;
+  --muted: #dccab2;
+  --faint: #9c8a74;
+  --border: #45362c;
+  --border-strong: #5c4a3c;
+
+  --accent: #e3c27c;
+  --accent-hover: #f1d999;
+  --accent-soft: #4a3a22;
+  --accent-fg: #24170a;
+  --green: #3d8f57;
+  --green-soft: #22392a;
+  --red: #c8443c;
+  --red-soft: #46201c;
+  --red-text: #ff9d8f;
+
+  --shadow-sm: 0 1px 0 rgba(255, 236, 205, 0.05) inset, 0 1px 3px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.7);
+
+  --pill-parent-bg: #4a3a22;
+  --pill-parent-fg: #f1d999;
+  --pill-child-bg: #22392a;
+  --pill-child-fg: #a8dbb4;
+  --pill-notcompleted-bg: #46201c;
+  --pill-notcompleted-fg: #ff9d8f;
+  --pill-mandatory-bg: #4a3418;
+  --pill-mandatory-fg: #e3b866;
+  --pill-optional-bg: #322c48;
+  --pill-optional-fg: #c3b8f0;
+
+  /* Metallic gold: highlight, mid gold, a darker band, highlight again. */
+  --gold-metal: linear-gradient(135deg, #fff1c8 0%, #e3c27c 22%, #ad8336 48%, #f1d999 62%, #a2772d 84%, #d6b26a 100%);
+
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -2271,4 +2336,156 @@ html.icons-unavailable .material-symbols-outlined::before {
   :root[data-theme="hacker"] body::after { animation: none; }
   /* A blinking cursor isn't motion, so keep it blinking. */
   :root[data-theme="hacker"] .screen-title::after { animation-duration: 1s !important; }
+}
+
+/* ---- christmas theme extras -------------------------------------------
+   The parts of the clock.apphub.casa Christmas look that aren't just
+   tokens. Decorations are pseudo-elements and one canvas (app/snow.js), so
+   no markup changes; all of them ignore the pointer. Animations stick to
+   opacity and transform: kiosks run this for weeks. */
+
+/* Bokeh: out-of-focus tree lights, warmest along the top, under a dark wash
+   so they stay in the background. Drawn once, never moves; only shows
+   between the (opaque) cards. */
+:root[data-theme="christmas"] body {
+  background-image:
+    radial-gradient(ellipse 120% 90% at 50% 45%, transparent 40%, rgba(14, 9, 8, 0.4)),
+    radial-gradient(circle 5.5vmax at 8% 18%, rgba(255, 190, 100, 0.60), rgba(255, 190, 100, 0.38) 55%, transparent 72%),
+    radial-gradient(circle 3.5vmax at 18% 8%, rgba(255, 220, 150, 0.57), rgba(255, 220, 150, 0.30) 55%, transparent 72%),
+    radial-gradient(circle 4vmax at 30% 30%, rgba(230, 90, 60, 0.42), rgba(230, 90, 60, 0.23) 55%, transparent 72%),
+    radial-gradient(circle 6vmax at 41% 6%, rgba(255, 200, 110, 0.49), rgba(255, 200, 110, 0.27) 55%, transparent 72%),
+    radial-gradient(circle 7vmax at 57% 3%, rgba(255, 186, 90, 0.57), rgba(255, 186, 90, 0.30) 55%, transparent 72%),
+    radial-gradient(circle 3vmax at 66% 16%, rgba(255, 230, 170, 0.57), rgba(255, 230, 170, 0.30) 55%, transparent 72%),
+    radial-gradient(circle 5vmax at 80% 9%, rgba(240, 120, 70, 0.46), rgba(240, 120, 70, 0.25) 55%, transparent 72%),
+    radial-gradient(circle 6.5vmax at 94% 26%, rgba(255, 196, 110, 0.57), rgba(255, 196, 110, 0.30) 55%, transparent 72%),
+    radial-gradient(circle 4.5vmax at 3% 55%, rgba(255, 170, 80, 0.46), rgba(255, 170, 80, 0.25) 55%, transparent 72%),
+    radial-gradient(circle 3.5vmax at 97% 62%, rgba(255, 220, 150, 0.42), rgba(255, 220, 150, 0.23) 55%, transparent 72%),
+    radial-gradient(circle 5vmax at 12% 88%, rgba(220, 80, 60, 0.38), rgba(220, 80, 60, 0.19) 55%, transparent 72%),
+    radial-gradient(circle 6vmax at 88% 92%, rgba(255, 186, 90, 0.46), rgba(255, 186, 90, 0.25) 55%, transparent 72%),
+    radial-gradient(circle 4vmax at 52% 97%, rgba(255, 210, 140, 0.30), rgba(255, 210, 140, 0.15) 55%, transparent 72%),
+    radial-gradient(60rem 30rem at 50% -6%, rgba(255, 176, 80, 0.2), transparent 65%),
+    radial-gradient(40rem 30rem at 0% 100%, rgba(190, 60, 40, 0.12), transparent 60%),
+    radial-gradient(40rem 30rem at 100% 100%, rgba(190, 60, 40, 0.12), transparent 60%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+/* Festive headings in a gold script: the screen titles and the app name in
+   the kiosk's bar. Amounts, names and chores keep the plain font. Script
+   fonts read small, so they're scaled up. */
+:root[data-theme="christmas"] :is(.screen-title, .appbar > .appbar-inner > .appbar-family) {
+  font-family: "Dancing Script", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: 0;
+  background: var(--gold-metal);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+:root[data-theme="christmas"] .screen-title { font-size: 2.3rem; line-height: 1.15; }
+:root[data-theme="christmas"] .appbar > .appbar-inner > .appbar-family { font-size: 1.45rem; }
+/* A gold star after each screen title; it twinkles now and then. */
+:root[data-theme="christmas"] .screen-title::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: 0.25em;
+  vertical-align: 0.35em;
+  background: var(--gold-metal);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  animation: xmas-twinkle 5.3s ease-in-out infinite;
+}
+@keyframes xmas-twinkle { 0%, 84%, 100% { scale: 1; rotate: 0deg; } 90% { scale: 1.35; rotate: 18deg; } 95% { scale: 0.9; } }
+:root[data-theme="christmas"] .card h2 { color: #f1d999; }
+
+/* Primary buttons in metallic gold. :where() keeps this at the specificity
+   of a bare button, so every button with a class of its own (tab bar,
+   check buttons, segmented controls, secondary/ghost/danger) keeps its
+   look (they all reset background, so only the gradient needs to be set
+   here: a border or shadow would leak onto them); hover drops back to the
+   solid --accent-hover. */
+:where(:root[data-theme="christmas"]) button {
+  background-image: var(--gold-metal);
+}
+/* White on gold reads poorly; the avatars take the dark ink instead. */
+:root[data-theme="christmas"] .avatar:not(.child) { color: var(--accent-fg); }
+
+/* A light string hanging under the app bar; half the bulbs glow, then the
+   others. The glows are tiles the same width as the string's, so they stay
+   on their bulbs, and twice as tall so they aren't cut off. */
+:root[data-theme="christmas"] .appbar { --lh: 16px; }
+:root[data-theme="christmas"] .appbar::after,
+:root[data-theme="christmas"] .appbar::before,
+:root[data-theme="christmas"] .appbar > .appbar-inner::before {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  background-repeat: repeat-x;
+  background-position: 0 0;
+}
+:root[data-theme="christmas"] .appbar::after {
+  height: var(--lh);
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20120%2024'%3E%3Cpath%20d='M0%203Q30%2014%2060%203Q90%2014%20120%203'%20fill='none'%20stroke='%234d6b45'%20stroke-width='1.6'/%3E%3Cg%20stroke='%237a6650'%20stroke-width='2.4'%3E%3Cpath%20d='M15%207v3M45%207v3M75%207v3M105%207v3'/%3E%3C/g%3E%3Cellipse%20cx='15'%20cy='14'%20rx='3.6'%20ry='5'%20fill='%23e5484d'/%3E%3Cellipse%20cx='45'%20cy='14'%20rx='3.6'%20ry='5'%20fill='%23f2c14e'/%3E%3Cellipse%20cx='75'%20cy='14'%20rx='3.6'%20ry='5'%20fill='%233fbf6f'/%3E%3Cellipse%20cx='105'%20cy='14'%20rx='3.6'%20ry='5'%20fill='%235b8def'/%3E%3C/svg%3E");
+  background-size: calc(var(--lh) * 5) var(--lh);
+}
+:root[data-theme="christmas"] .appbar::before,
+:root[data-theme="christmas"] .appbar > .appbar-inner::before {
+  top: calc(100% - 1px);
+  height: calc(var(--lh) * 2);
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20120%2048'%3E%3Cdefs%3E%3CradialGradient%20id='g0'%3E%3Cstop%20offset='0'%20stop-color='%23ff6b6b'%20stop-opacity='0.95'/%3E%3Cstop%20offset='0.35'%20stop-color='%23ff6b6b'%20stop-opacity='0.45'/%3E%3Cstop%20offset='1'%20stop-color='%23ff6b6b'%20stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient%20id='g1'%3E%3Cstop%20offset='0'%20stop-color='%236be395'%20stop-opacity='0.95'/%3E%3Cstop%20offset='0.35'%20stop-color='%236be395'%20stop-opacity='0.45'/%3E%3Cstop%20offset='1'%20stop-color='%236be395'%20stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle%20cx='15'%20cy='14'%20r='17'%20fill='url(%23g0)'/%3E%3Ccircle%20cx='75'%20cy='14'%20r='17'%20fill='url(%23g1)'/%3E%3C/svg%3E");
+  background-size: calc(var(--lh) * 5) calc(var(--lh) * 2);
+  animation: xmas-glow 1.6s ease-in-out infinite alternate;
+}
+:root[data-theme="christmas"] .appbar > .appbar-inner::before { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20120%2048'%3E%3Cdefs%3E%3CradialGradient%20id='g0'%3E%3Cstop%20offset='0'%20stop-color='%23ffd36e'%20stop-opacity='0.95'/%3E%3Cstop%20offset='0.35'%20stop-color='%23ffd36e'%20stop-opacity='0.45'/%3E%3Cstop%20offset='1'%20stop-color='%23ffd36e'%20stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient%20id='g1'%3E%3Cstop%20offset='0'%20stop-color='%238fb4ff'%20stop-opacity='0.95'/%3E%3Cstop%20offset='0.35'%20stop-color='%238fb4ff'%20stop-opacity='0.45'/%3E%3Cstop%20offset='1'%20stop-color='%238fb4ff'%20stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle%20cx='45'%20cy='14'%20r='17'%20fill='url(%23g0)'/%3E%3Ccircle%20cx='105'%20cy='14'%20r='17'%20fill='url(%23g1)'/%3E%3C/svg%3E"); animation-delay: -1.6s; }
+@keyframes xmas-glow { from { opacity: 0.1; } to { opacity: 1; } }
+
+/* Snow lying along the top of every card. */
+:root[data-theme="christmas"] .card { position: relative; }
+:root[data-theme="christmas"] .card::after {
+  content: "";
+  position: absolute;
+  inset: -1px -1px auto;
+  height: 11px;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20120%2014'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0%200H120V6.5C112%206.5%20110%2010.5%20103%2010.5S95%207.5%2089%207.5%2081%2011.5%2074%2011.5%2067%207.5%2061%207.5%2054%209.5%2047%209.5%2040%206.5%2033%206.5%2026%2010.5%2019%2010.5%2012%206.5%200%206.5Z'%20fill='%23b9b3ae'%20opacity='0.85'/%3E%3Cpath%20d='M0%200H120V5C112%205%20110%209%20103%209S95%206%2089%206%2081%2010%2074%2010%2067%206%2061%206%2054%208%2047%208%2040%205%2033%205%2026%209%2019%209%2012%205%200%205Z'%20fill='%23f4efe8'/%3E%3Cpath%20d='M72%209.5C72%2012%2073%2013.5%2074%2013.5S76%2012%2076%209.5Z'%20fill='%23f4efe8'/%3E%3C/svg%3E") repeat-x 0 0 / 110px 100%;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* Snow on the ground: on top of the tab bar on a phone, along the bottom of
+   the window on a wide screen (where the tab bar moves up under the app bar). */
+:root[data-theme="christmas"] .tabbar::before,
+:root[data-theme="christmas"] body::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 14px;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%2020'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0%2020V9C20%209%2030%203%2052%203S82%2011%20104%2011%20134%204%20154%204%20182%209%20200%209V20Z'%20fill='%23b9b3ae'%20opacity='0.85'/%3E%3Cpath%20d='M0%2020V11C22%2011%2032%206%2054%206S84%2013%20106%2013%20136%207%20156%207%20182%2011%20200%2011V20Z'%20fill='%23f4efe8'/%3E%3C/svg%3E") repeat-x 0 100% / 240px 100%;
+  pointer-events: none;
+}
+:root[data-theme="christmas"] body::after { display: none; }
+@media (min-width: 760px) {
+  :root[data-theme="christmas"] .tabbar::before { display: none; }
+  :root[data-theme="christmas"] body::after { display: block; position: fixed; bottom: 0; height: 18px; z-index: 30; }
+}
+
+/* Falling snow (app/snow.js) over the content but under the bars and
+   sheets. The script adds the canvas only in this theme, and never with
+   reduced motion. */
+.snowfall {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 35;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="christmas"] :is(.screen-title::after, .appbar::before, .appbar > .appbar-inner::before) { animation: none; }
 }
