@@ -55,6 +55,17 @@ tests with `CHORES_TEST_SHIFT_DAYS=1100`, moving that clock three years ahead,
 so a test that only passes before one of its fixed dates fails immediately.
 Run the same locally when touching dates: `CHORES_TEST_SHIFT_DAYS=1100 go test -count=1 ./internal/server/`.
 
+**A family's "today" is `familyToday()`, not the UTC date** (`internal/server/timezone.go`).
+Each family has a time zone, and anything that asks which calendar day it is
+(a default due date, earned today, this week or month) must use it, or the
+hours after midnight in Norway count as yesterday. On the client,
+`todayStr()` follows the same zone.
+
+**A test, or a seed script, can't complete a chore before its task existed.**
+`CompleteTask` refuses dates the task isn't due on, so give the task a past
+first: `backdateTask()` in Go tests, `.claude/skills/verify-ui/backdate.js`
+in the demo seeders.
+
 There is no linter beyond `go vet` and `gofmt`, no JS build step, and no
 frontend unit tests. `node --check` catches syntax errors and the smoke test
 covers one path. Between modules it checks nothing: a missing `export`

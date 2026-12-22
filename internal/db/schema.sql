@@ -14,7 +14,10 @@ CREATE TABLE IF NOT EXISTS families (
     -- in migrate(), not inline here — SQLite's ALTER TABLE ADD COLUMN can't
     -- add a UNIQUE column, so both the fresh-create and migrated-database
     -- paths need to go through the same index-based route anyway.
-    dashboard_key TEXT
+    dashboard_key TEXT,
+    -- IANA time zone name the family's days are counted in; '' = UTC.
+    -- Added by migrate() on older databases.
+    time_zone TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -212,7 +215,10 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     endpoint TEXT NOT NULL UNIQUE,
     p256dh TEXT NOT NULL,
     auth TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    -- UI language the device subscribed with; notifications to it are
+    -- written in it. '' = English. Added by migrate() on older databases.
+    lang TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_family ON push_subscriptions(family_id);
 

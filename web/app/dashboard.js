@@ -3,7 +3,7 @@
 
 import { call } from "./api.js";
 import { AUTO_REFRESH_MS, state, withError } from "./state.js";
-import { el, escapeHtml, todayStr } from "./helpers.js";
+import { el, escapeHtml, setFamilyTimeZone, todayStr } from "./helpers.js";
 import { render, renderLangSwitcher, renderThemeSwitcher } from "./shell.js";
 import { renderChildCard, renderTodayTab } from "./today.js";
 
@@ -22,10 +22,11 @@ export function isDashboardRoute() {
 }
 
 export async function loadDashboardData() {
-  const [summariesResp, occResp] = await Promise.all([
-    call("ListChildSummaries", {}),
-    call("ListTaskOccurrences", { startDate: todayStr(), endDate: todayStr() }),
-  ]);
+  // In turn, not in parallel: the summaries carry the family's time zone,
+  // which decides which day "today" is for the occurrences.
+  const summariesResp = await call("ListChildSummaries", {});
+  setFamilyTimeZone(summariesResp.timeZone);
+  const occResp = await call("ListTaskOccurrences", { startDate: todayStr(), endDate: todayStr() });
   state.summaries = summariesResp.summaries || [];
   state.occurrences = occResp.occurrences || [];
 }

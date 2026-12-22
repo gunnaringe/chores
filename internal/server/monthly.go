@@ -26,7 +26,13 @@ func (s *Server) ListMonthlyEarnings(ctx context.Context, req *connect.Request[v
 	if err := s.requireSelfOrParent(ctx, child.FamilyId, childID); err != nil {
 		return nil, err
 	}
-	months, err := s.monthlyEarnings(ctx, childID, nowUTC())
+	// The family's own clock decides which month is "this month", so the
+	// first hours of the 1st don't still count as last month.
+	loc, _, err := s.familyLocation(ctx, s.ro, child.FamilyId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	months, err := s.monthlyEarnings(ctx, childID, nowUTC().In(loc))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}

@@ -2,8 +2,8 @@
 // invitations, leaving and deleting the family.
 
 import { call } from "./api.js";
-import { loadFamilyData, loadMembership, roleLabel, selectMembership, setFamilyId, setUserId, state, withError } from "./state.js";
-import { avatarHtml, el, escapeHtml } from "./helpers.js";
+import { loadFamilyData, loadMembership, roleLabel, selectMembership, setFamilyId, setFamilyTimeZoneLocally, setUserId, state, withError } from "./state.js";
+import { avatarHtml, deviceTimeZone, el, escapeHtml } from "./helpers.js";
 import { openQrPanelId, render, renderQrButton, renderQrPanel, sortMembersForDisplay, wireCopyButton } from "./shell.js";
 import { renderDashboardSettingsSection } from "./settings.js";
 
@@ -93,6 +93,44 @@ function renderExpandableRow(label, key, buildDetail) {
   return frag;
 }
 
+// Where the family's day starts: what counts as "today" for ticking chores
+// off and for earned-today, set per family rather than per device so every
+// phone and the kiosk agree. A family that has none gets the first
+// parent's device zone automatically (adoptDeviceTimeZone in state.js), so
+// this is only for correcting it.
+function renderTimeZoneCard(family) {
+  const current = (family && family.timeZone) || "";
+  let zones = [];
+  try {
+    zones = Intl.supportedValuesOf("timeZone");
+  } catch {
+    // An older browser without the list: offer what's known.
+  }
+  const extra = [current, deviceTimeZone(), "UTC"].filter((z) => z && !zones.includes(z));
+  zones = [...zones, ...extra].sort();
+  const options = [
+    current ? "" : `<option value="" selected>${escapeHtml(t("family.timeZoneUnset"))}</option>`,
+    ...zones.map((z) => `<option value="${escapeHtml(z)}" ${z === current ? "selected" : ""}>${escapeHtml(z.replace(/_/g, " "))}</option>`),
+  ].join("");
+  const card = el(`
+    <div class="card">
+      <h2>${escapeHtml(t("family.timeZoneHeading"))}</h2>
+      <p class="hint" style="margin:0 0 10px;">${escapeHtml(t("family.timeZoneHint"))}</p>
+      <select id="family-time-zone" aria-label="${escapeHtml(t("family.timeZoneHeading"))}">${options}</select>
+    </div>
+  `);
+  card.querySelector("#family-time-zone").addEventListener("change", (e) =>
+    withError(async () => {
+      const tz = e.target.value;
+      if (!tz) return;
+      await call("UpdateFamily", { familyId: state.familyId, timeZone: tz });
+      setFamilyTimeZoneLocally(tz);
+      await loadFamilyData();
+    })
+  );
+  return card;
+}
+
 export function renderFamilyTab() {
   const wrap = el(`<div></div>`);
   const pendingInvitesByUserId = new Map(state.invitations.filter((i) => !i.acceptedAt).map((i) => [i.userId, i]));
@@ -127,6 +165,7 @@ export function renderFamilyTab() {
     })
   );
   wrap.appendChild(renameCard);
+  wrap.appendChild(renderTimeZoneCard(family));
 
   const card = el(`<div class="card"><h2>${escapeHtml(t("familyTab.heading"))}</h2></div>`);
 

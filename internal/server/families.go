@@ -17,6 +17,13 @@ func (s *Server) CreateFamily(ctx context.Context, req *connect.Request[v1.Creat
 	if name == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("name is required"))
 	}
+	// The web client sends the browser's zone unasked. One the server
+	// doesn't know is dropped rather than refusing to create the family; the
+	// family then counts in UTC until a parent picks one in Settings.
+	timeZone := req.Msg.GetTimeZone()
+	if timeZone != "" && validateTimeZone(timeZone) != nil {
+		timeZone = ""
+	}
 
 	// Creating a family also makes the caller its founding parent, bound to
 	// their login identity. A login can found or join any number of
@@ -31,8 +38,8 @@ func (s *Server) CreateFamily(ctx context.Context, req *connect.Request[v1.Creat
 	id := newID()
 	now := nowUTC()
 	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO families (id, name, created_at) VALUES (?, ?, ?)`,
-		id, name, formatTime(now),
+		`INSERT INTO families (id, name, created_at, time_zone) VALUES (?, ?, ?, ?)`,
+		id, name, formatTime(now), timeZone,
 	); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("create family: %w", err))
 	}
@@ -56,7 +63,7 @@ func (s *Server) CreateFamily(ctx context.Context, req *connect.Request[v1.Creat
 	}
 
 	return connect.NewResponse(&v1.CreateFamilyResponse{
-		Family: &v1.Family{Id: id, Name: name, CreatedAt: timestampPB(now)},
+		Family: &v1.Family{Id: id, Name: name, CreatedAt: timestampPB(now), TimeZone: timeZone},
 	}), nil
 }
 
@@ -67,7 +74,7 @@ func (s *Server) ListFamilies(ctx context.Context, _ *connect.Request[v1.ListFam
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("login required"))
 	}
 	rows, err := s.ro.QueryContext(ctx,
-		`SELECT f.id, f.name, f.created_at FROM families f
+		`SELECT f.id, f.name, f.created_at, f.time_zone FROM families f
 		 JOIN users u ON u.family_id = f.id
 		 WHERE u.auth_subject = ?
 		 ORDER BY f.created_at`,
@@ -82,7 +89,7 @@ func (s *Server) ListFamilies(ctx context.Context, _ *connect.Request[v1.ListFam
 	for rows.Next() {
 		var f v1.Family
 		var createdAt string
-		if err := rows.Scan(&f.Id, &f.Name, &createdAt); err != nil {
+		if err := rows.Scan(&f.Id, &f.Name, &createdAt, &f.TimeZone); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 		t, err := parseTime(createdAt)
@@ -98,8 +105,8 @@ func (s *Server) ListFamilies(ctx context.Context, _ *connect.Request[v1.ListFam
 func (s *Server) getFamily(ctx context.Context, familyID string) (*v1.Family, error) {
 	var f v1.Family
 	var createdAt string
-	err := s.ro.QueryRowContext(ctx, `SELECT id, name, created_at FROM families WHERE id = ?`, familyID).
-		Scan(&f.Id, &f.Name, &createdAt)
+	err := s.ro.QueryRowContext(ctx, `SELECT id, name, created_at, time_zone FROM families WHERE id = ?`, familyID).
+		Scan(&f.Id, &f.Name, &createdAt, &f.TimeZone)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("family not found"))
 	}
@@ -138,13 +145,24 @@ func (s *Server) DeleteFamily(ctx context.Context, req *connect.Request[v1.Delet
 func (s *Server) UpdateFamily(ctx context.Context, req *connect.Request[v1.UpdateFamilyRequest]) (*connect.Response[v1.UpdateFamilyResponse], error) {
 	familyID := req.Msg.GetFamilyId()
 	name := strings.TrimSpace(req.Msg.GetName())
-	if familyID == "" || name == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("family_id and name are required"))
+	timeZone := req.Msg.GetTimeZone()
+	if familyID == "" || (name == "" && timeZone == "") {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("family_id and a name or time_zone are required"))
+	}
+	if timeZone != "" {
+		if err := validateTimeZone(timeZone); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
 	}
 	if err := s.requireParent(ctx, familyID); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE families SET name = ? WHERE id = ?`, name, familyID); err != nil {
+	// Empty means unchanged for both, so a client that only renames (as
+	// every client did before time_zone existed) never clears the zone.
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE families SET name = COALESCE(NULLIF(?, ''), name), time_zone = COALESCE(NULLIF(?, ''), time_zone) WHERE id = ?`,
+		name, timeZone, familyID,
+	); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update family: %w", err))
 	}
 	family, err := s.getFamily(ctx, familyID)

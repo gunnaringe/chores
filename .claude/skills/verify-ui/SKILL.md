@@ -55,7 +55,7 @@ internal/auth/auth.go), but devauth's identity picker is plain HTML with an
 their redirects followed by hand, no browser required. It reuses whatever
 family the login already has if one exists, and prints the created ids as
 JSON. Flags: `--family`, `--children` (comma-separated), `--task`,
-`--price-cents`, `--url`. Completion dates are computed relative to *today*,
+`--price-cents`, `--url`, `--db`. Completion dates are computed relative to *today*,
 not hardcoded, so the year-boundary behavior stays exercised no matter when
 this runs.
 

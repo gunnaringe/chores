@@ -347,10 +347,15 @@ func (x *Icon) GetValue() string {
 }
 
 type Family struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// IANA time zone name (e.g. "Europe/Oslo") that decides where the
+	// family's day starts and ends: what "today" is for completing a chore,
+	// earned-today and this-week figures. Empty means it was never set, and
+	// the server then counts days in UTC.
+	TimeZone      string `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -404,6 +409,13 @@ func (x *Family) GetCreatedAt() *timestamppb.Timestamp {
 		return x.CreatedAt
 	}
 	return nil
+}
+
+func (x *Family) GetTimeZone() string {
+	if x != nil {
+		return x.TimeZone
+	}
+	return ""
 }
 
 type User struct {
@@ -1349,7 +1361,9 @@ type CreateFamilyRequest struct {
 	// The caller is automatically created as the founding parent and bound
 	// to their login identity. This is their display name; if empty, their
 	// login profile's name (or email) is used.
-	ParentName    string `protobuf:"bytes,2,opt,name=parent_name,json=parentName,proto3" json:"parent_name,omitempty"`
+	ParentName string `protobuf:"bytes,2,opt,name=parent_name,json=parentName,proto3" json:"parent_name,omitempty"`
+	// Optional IANA time zone name; see Family.time_zone.
+	TimeZone      string `protobuf:"bytes,3,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1394,6 +1408,13 @@ func (x *CreateFamilyRequest) GetName() string {
 func (x *CreateFamilyRequest) GetParentName() string {
 	if x != nil {
 		return x.ParentName
+	}
+	return ""
+}
+
+func (x *CreateFamilyRequest) GetTimeZone() string {
+	if x != nil {
+		return x.TimeZone
 	}
 	return ""
 }
@@ -1882,9 +1903,12 @@ func (*DeleteFamilyResponse) Descriptor() ([]byte, []int) {
 }
 
 type UpdateFamilyRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	FamilyId      string                 `protobuf:"bytes,1,opt,name=family_id,json=familyId,proto3" json:"family_id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	FamilyId string                 `protobuf:"bytes,1,opt,name=family_id,json=familyId,proto3" json:"family_id,omitempty"`
+	// Each field left empty is left unchanged; at least one must be set.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// IANA time zone name; see Family.time_zone.
+	TimeZone      string `protobuf:"bytes,3,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1929,6 +1953,13 @@ func (x *UpdateFamilyRequest) GetFamilyId() string {
 func (x *UpdateFamilyRequest) GetName() string {
 	if x != nil {
 		return x.Name
+	}
+	return ""
+}
+
+func (x *UpdateFamilyRequest) GetTimeZone() string {
+	if x != nil {
+		return x.TimeZone
 	}
 	return ""
 }
@@ -3406,8 +3437,11 @@ func (x *ListChildSummariesRequest) GetFamilyId() string {
 }
 
 type ListChildSummariesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Summaries     []*ChildSummary        `protobuf:"bytes,1,rep,name=summaries,proto3" json:"summaries,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Summaries []*ChildSummary        `protobuf:"bytes,1,rep,name=summaries,proto3" json:"summaries,omitempty"`
+	// Family.time_zone, for the kiosk, which has no Family to read it from.
+	// Empty when the family hasn't set one.
+	TimeZone      string `protobuf:"bytes,2,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3447,6 +3481,13 @@ func (x *ListChildSummariesResponse) GetSummaries() []*ChildSummary {
 		return x.Summaries
 	}
 	return nil
+}
+
+func (x *ListChildSummariesResponse) GetTimeZone() string {
+	if x != nil {
+		return x.TimeZone
+	}
+	return ""
 }
 
 type ListMonthlyEarningsRequest struct {
@@ -3751,6 +3792,88 @@ func (x *ListPayoutsResponse) GetPayouts() []*Payout {
 	return nil
 }
 
+// Removes a payout recorded by mistake, which puts its amount back on the
+// child's balance. Parents only.
+type DeletePayoutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PayoutId      string                 `protobuf:"bytes,1,opt,name=payout_id,json=payoutId,proto3" json:"payout_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeletePayoutRequest) Reset() {
+	*x = DeletePayoutRequest{}
+	mi := &file_chores_v1_chores_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeletePayoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeletePayoutRequest) ProtoMessage() {}
+
+func (x *DeletePayoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_chores_v1_chores_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeletePayoutRequest.ProtoReflect.Descriptor instead.
+func (*DeletePayoutRequest) Descriptor() ([]byte, []int) {
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *DeletePayoutRequest) GetPayoutId() string {
+	if x != nil {
+		return x.PayoutId
+	}
+	return ""
+}
+
+type DeletePayoutResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeletePayoutResponse) Reset() {
+	*x = DeletePayoutResponse{}
+	mi := &file_chores_v1_chores_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeletePayoutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeletePayoutResponse) ProtoMessage() {}
+
+func (x *DeletePayoutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_chores_v1_chores_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeletePayoutResponse.ProtoReflect.Descriptor instead.
+func (*DeletePayoutResponse) Descriptor() ([]byte, []int) {
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{62}
+}
+
 // One family a login identity is bound to as a specific family member.
 // Usually there's exactly one (a parent belongs to one household), but a
 // child can be bound to more than one — e.g. a child who lives in two
@@ -3765,7 +3888,7 @@ type Membership struct {
 
 func (x *Membership) Reset() {
 	*x = Membership{}
-	mi := &file_chores_v1_chores_proto_msgTypes[61]
+	mi := &file_chores_v1_chores_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3777,7 +3900,7 @@ func (x *Membership) String() string {
 func (*Membership) ProtoMessage() {}
 
 func (x *Membership) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[61]
+	mi := &file_chores_v1_chores_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3790,7 +3913,7 @@ func (x *Membership) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Membership.ProtoReflect.Descriptor instead.
 func (*Membership) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{61}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *Membership) GetUser() *User {
@@ -3818,7 +3941,7 @@ type GetMyMembershipRequest struct {
 
 func (x *GetMyMembershipRequest) Reset() {
 	*x = GetMyMembershipRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[62]
+	mi := &file_chores_v1_chores_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3830,7 +3953,7 @@ func (x *GetMyMembershipRequest) String() string {
 func (*GetMyMembershipRequest) ProtoMessage() {}
 
 func (x *GetMyMembershipRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[62]
+	mi := &file_chores_v1_chores_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3843,7 +3966,7 @@ func (x *GetMyMembershipRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMyMembershipRequest.ProtoReflect.Descriptor instead.
 func (*GetMyMembershipRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{62}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{64}
 }
 
 type GetMyMembershipResponse struct {
@@ -3856,7 +3979,7 @@ type GetMyMembershipResponse struct {
 
 func (x *GetMyMembershipResponse) Reset() {
 	*x = GetMyMembershipResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[63]
+	mi := &file_chores_v1_chores_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3868,7 +3991,7 @@ func (x *GetMyMembershipResponse) String() string {
 func (*GetMyMembershipResponse) ProtoMessage() {}
 
 func (x *GetMyMembershipResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[63]
+	mi := &file_chores_v1_chores_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3881,7 +4004,7 @@ func (x *GetMyMembershipResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMyMembershipResponse.ProtoReflect.Descriptor instead.
 func (*GetMyMembershipResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{63}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *GetMyMembershipResponse) GetBound() bool {
@@ -3921,7 +4044,7 @@ type Invitation struct {
 
 func (x *Invitation) Reset() {
 	*x = Invitation{}
-	mi := &file_chores_v1_chores_proto_msgTypes[64]
+	mi := &file_chores_v1_chores_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3933,7 +4056,7 @@ func (x *Invitation) String() string {
 func (*Invitation) ProtoMessage() {}
 
 func (x *Invitation) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[64]
+	mi := &file_chores_v1_chores_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3946,7 +4069,7 @@ func (x *Invitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Invitation.ProtoReflect.Descriptor instead.
 func (*Invitation) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{64}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *Invitation) GetId() string {
@@ -4026,7 +4149,7 @@ type CreateInvitationRequest struct {
 
 func (x *CreateInvitationRequest) Reset() {
 	*x = CreateInvitationRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[65]
+	mi := &file_chores_v1_chores_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4038,7 +4161,7 @@ func (x *CreateInvitationRequest) String() string {
 func (*CreateInvitationRequest) ProtoMessage() {}
 
 func (x *CreateInvitationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[65]
+	mi := &file_chores_v1_chores_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4051,7 +4174,7 @@ func (x *CreateInvitationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateInvitationRequest.ProtoReflect.Descriptor instead.
 func (*CreateInvitationRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{65}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *CreateInvitationRequest) GetFamilyId() string {
@@ -4088,7 +4211,7 @@ type CreateInvitationResponse struct {
 
 func (x *CreateInvitationResponse) Reset() {
 	*x = CreateInvitationResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[66]
+	mi := &file_chores_v1_chores_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4100,7 +4223,7 @@ func (x *CreateInvitationResponse) String() string {
 func (*CreateInvitationResponse) ProtoMessage() {}
 
 func (x *CreateInvitationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[66]
+	mi := &file_chores_v1_chores_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4113,7 +4236,7 @@ func (x *CreateInvitationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateInvitationResponse.ProtoReflect.Descriptor instead.
 func (*CreateInvitationResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{66}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *CreateInvitationResponse) GetInvitation() *Invitation {
@@ -4146,7 +4269,7 @@ type ListInvitationsRequest struct {
 
 func (x *ListInvitationsRequest) Reset() {
 	*x = ListInvitationsRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[67]
+	mi := &file_chores_v1_chores_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4158,7 +4281,7 @@ func (x *ListInvitationsRequest) String() string {
 func (*ListInvitationsRequest) ProtoMessage() {}
 
 func (x *ListInvitationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[67]
+	mi := &file_chores_v1_chores_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4171,7 +4294,7 @@ func (x *ListInvitationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInvitationsRequest.ProtoReflect.Descriptor instead.
 func (*ListInvitationsRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{67}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ListInvitationsRequest) GetFamilyId() string {
@@ -4190,7 +4313,7 @@ type ListInvitationsResponse struct {
 
 func (x *ListInvitationsResponse) Reset() {
 	*x = ListInvitationsResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[68]
+	mi := &file_chores_v1_chores_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4202,7 +4325,7 @@ func (x *ListInvitationsResponse) String() string {
 func (*ListInvitationsResponse) ProtoMessage() {}
 
 func (x *ListInvitationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[68]
+	mi := &file_chores_v1_chores_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4215,7 +4338,7 @@ func (x *ListInvitationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInvitationsResponse.ProtoReflect.Descriptor instead.
 func (*ListInvitationsResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{68}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ListInvitationsResponse) GetInvitations() []*Invitation {
@@ -4234,7 +4357,7 @@ type RevokeInvitationRequest struct {
 
 func (x *RevokeInvitationRequest) Reset() {
 	*x = RevokeInvitationRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[69]
+	mi := &file_chores_v1_chores_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4246,7 +4369,7 @@ func (x *RevokeInvitationRequest) String() string {
 func (*RevokeInvitationRequest) ProtoMessage() {}
 
 func (x *RevokeInvitationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[69]
+	mi := &file_chores_v1_chores_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4259,7 +4382,7 @@ func (x *RevokeInvitationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeInvitationRequest.ProtoReflect.Descriptor instead.
 func (*RevokeInvitationRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{69}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *RevokeInvitationRequest) GetInvitationId() string {
@@ -4277,7 +4400,7 @@ type RevokeInvitationResponse struct {
 
 func (x *RevokeInvitationResponse) Reset() {
 	*x = RevokeInvitationResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[70]
+	mi := &file_chores_v1_chores_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4289,7 +4412,7 @@ func (x *RevokeInvitationResponse) String() string {
 func (*RevokeInvitationResponse) ProtoMessage() {}
 
 func (x *RevokeInvitationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[70]
+	mi := &file_chores_v1_chores_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4302,7 +4425,7 @@ func (x *RevokeInvitationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeInvitationResponse.ProtoReflect.Descriptor instead.
 func (*RevokeInvitationResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{70}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{72}
 }
 
 type AcceptInvitationRequest struct {
@@ -4314,7 +4437,7 @@ type AcceptInvitationRequest struct {
 
 func (x *AcceptInvitationRequest) Reset() {
 	*x = AcceptInvitationRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[71]
+	mi := &file_chores_v1_chores_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4326,7 +4449,7 @@ func (x *AcceptInvitationRequest) String() string {
 func (*AcceptInvitationRequest) ProtoMessage() {}
 
 func (x *AcceptInvitationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[71]
+	mi := &file_chores_v1_chores_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4339,7 +4462,7 @@ func (x *AcceptInvitationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptInvitationRequest.ProtoReflect.Descriptor instead.
 func (*AcceptInvitationRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{71}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *AcceptInvitationRequest) GetToken() string {
@@ -4359,7 +4482,7 @@ type AcceptInvitationResponse struct {
 
 func (x *AcceptInvitationResponse) Reset() {
 	*x = AcceptInvitationResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[72]
+	mi := &file_chores_v1_chores_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4371,7 +4494,7 @@ func (x *AcceptInvitationResponse) String() string {
 func (*AcceptInvitationResponse) ProtoMessage() {}
 
 func (x *AcceptInvitationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[72]
+	mi := &file_chores_v1_chores_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4384,7 +4507,7 @@ func (x *AcceptInvitationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptInvitationResponse.ProtoReflect.Descriptor instead.
 func (*AcceptInvitationResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{72}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *AcceptInvitationResponse) GetUser() *User {
@@ -4417,7 +4540,7 @@ type PushSubscription struct {
 
 func (x *PushSubscription) Reset() {
 	*x = PushSubscription{}
-	mi := &file_chores_v1_chores_proto_msgTypes[73]
+	mi := &file_chores_v1_chores_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4429,7 +4552,7 @@ func (x *PushSubscription) String() string {
 func (*PushSubscription) ProtoMessage() {}
 
 func (x *PushSubscription) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[73]
+	mi := &file_chores_v1_chores_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4442,7 +4565,7 @@ func (x *PushSubscription) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushSubscription.ProtoReflect.Descriptor instead.
 func (*PushSubscription) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{73}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *PushSubscription) GetEndpoint() string {
@@ -4477,7 +4600,7 @@ type GetPushConfigRequest struct {
 
 func (x *GetPushConfigRequest) Reset() {
 	*x = GetPushConfigRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[74]
+	mi := &file_chores_v1_chores_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4489,7 +4612,7 @@ func (x *GetPushConfigRequest) String() string {
 func (*GetPushConfigRequest) ProtoMessage() {}
 
 func (x *GetPushConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[74]
+	mi := &file_chores_v1_chores_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4502,7 +4625,7 @@ func (x *GetPushConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPushConfigRequest.ProtoReflect.Descriptor instead.
 func (*GetPushConfigRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{74}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{76}
 }
 
 type GetPushConfigResponse struct {
@@ -4517,7 +4640,7 @@ type GetPushConfigResponse struct {
 
 func (x *GetPushConfigResponse) Reset() {
 	*x = GetPushConfigResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[75]
+	mi := &file_chores_v1_chores_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4529,7 +4652,7 @@ func (x *GetPushConfigResponse) String() string {
 func (*GetPushConfigResponse) ProtoMessage() {}
 
 func (x *GetPushConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[75]
+	mi := &file_chores_v1_chores_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4542,7 +4665,7 @@ func (x *GetPushConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPushConfigResponse.ProtoReflect.Descriptor instead.
 func (*GetPushConfigResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{75}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *GetPushConfigResponse) GetVapidPublicKey() string {
@@ -4553,16 +4676,20 @@ func (x *GetPushConfigResponse) GetVapidPublicKey() string {
 }
 
 type SubscribeToPushRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	Subscription  *PushSubscription      `protobuf:"bytes,2,opt,name=subscription,proto3" json:"subscription,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	UserId       string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Subscription *PushSubscription      `protobuf:"bytes,2,opt,name=subscription,proto3" json:"subscription,omitempty"`
+	// UI language of the subscribing device ("en", "nb", "nn", "sv"), which
+	// notifications to it are written in. Empty or unknown means English.
+	// Re-subscribing the same endpoint updates it.
+	Lang          string `protobuf:"bytes,3,opt,name=lang,proto3" json:"lang,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SubscribeToPushRequest) Reset() {
 	*x = SubscribeToPushRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[76]
+	mi := &file_chores_v1_chores_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4574,7 +4701,7 @@ func (x *SubscribeToPushRequest) String() string {
 func (*SubscribeToPushRequest) ProtoMessage() {}
 
 func (x *SubscribeToPushRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[76]
+	mi := &file_chores_v1_chores_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4587,7 +4714,7 @@ func (x *SubscribeToPushRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeToPushRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeToPushRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{76}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *SubscribeToPushRequest) GetUserId() string {
@@ -4604,6 +4731,13 @@ func (x *SubscribeToPushRequest) GetSubscription() *PushSubscription {
 	return nil
 }
 
+func (x *SubscribeToPushRequest) GetLang() string {
+	if x != nil {
+		return x.Lang
+	}
+	return ""
+}
+
 type SubscribeToPushResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -4612,7 +4746,7 @@ type SubscribeToPushResponse struct {
 
 func (x *SubscribeToPushResponse) Reset() {
 	*x = SubscribeToPushResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[77]
+	mi := &file_chores_v1_chores_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4624,7 +4758,7 @@ func (x *SubscribeToPushResponse) String() string {
 func (*SubscribeToPushResponse) ProtoMessage() {}
 
 func (x *SubscribeToPushResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[77]
+	mi := &file_chores_v1_chores_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4637,7 +4771,7 @@ func (x *SubscribeToPushResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeToPushResponse.ProtoReflect.Descriptor instead.
 func (*SubscribeToPushResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{77}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{79}
 }
 
 // Idempotent: removing an endpoint that was never subscribed (or already
@@ -4651,7 +4785,7 @@ type UnsubscribeFromPushRequest struct {
 
 func (x *UnsubscribeFromPushRequest) Reset() {
 	*x = UnsubscribeFromPushRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[78]
+	mi := &file_chores_v1_chores_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4663,7 +4797,7 @@ func (x *UnsubscribeFromPushRequest) String() string {
 func (*UnsubscribeFromPushRequest) ProtoMessage() {}
 
 func (x *UnsubscribeFromPushRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[78]
+	mi := &file_chores_v1_chores_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4676,7 +4810,7 @@ func (x *UnsubscribeFromPushRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsubscribeFromPushRequest.ProtoReflect.Descriptor instead.
 func (*UnsubscribeFromPushRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{78}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *UnsubscribeFromPushRequest) GetEndpoint() string {
@@ -4694,7 +4828,7 @@ type UnsubscribeFromPushResponse struct {
 
 func (x *UnsubscribeFromPushResponse) Reset() {
 	*x = UnsubscribeFromPushResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[79]
+	mi := &file_chores_v1_chores_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4706,7 +4840,7 @@ func (x *UnsubscribeFromPushResponse) String() string {
 func (*UnsubscribeFromPushResponse) ProtoMessage() {}
 
 func (x *UnsubscribeFromPushResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[79]
+	mi := &file_chores_v1_chores_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4719,7 +4853,7 @@ func (x *UnsubscribeFromPushResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsubscribeFromPushResponse.ProtoReflect.Descriptor instead.
 func (*UnsubscribeFromPushResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{79}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{81}
 }
 
 // A bearer credential for calling the API from outside the browser (a
@@ -4754,7 +4888,7 @@ type PersonalAccessToken struct {
 
 func (x *PersonalAccessToken) Reset() {
 	*x = PersonalAccessToken{}
-	mi := &file_chores_v1_chores_proto_msgTypes[80]
+	mi := &file_chores_v1_chores_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4766,7 +4900,7 @@ func (x *PersonalAccessToken) String() string {
 func (*PersonalAccessToken) ProtoMessage() {}
 
 func (x *PersonalAccessToken) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[80]
+	mi := &file_chores_v1_chores_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4779,7 +4913,7 @@ func (x *PersonalAccessToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalAccessToken.ProtoReflect.Descriptor instead.
 func (*PersonalAccessToken) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{80}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *PersonalAccessToken) GetId() string {
@@ -4844,7 +4978,7 @@ type CreatePersonalAccessTokenRequest struct {
 
 func (x *CreatePersonalAccessTokenRequest) Reset() {
 	*x = CreatePersonalAccessTokenRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[81]
+	mi := &file_chores_v1_chores_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4856,7 +4990,7 @@ func (x *CreatePersonalAccessTokenRequest) String() string {
 func (*CreatePersonalAccessTokenRequest) ProtoMessage() {}
 
 func (x *CreatePersonalAccessTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[81]
+	mi := &file_chores_v1_chores_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4869,7 +5003,7 @@ func (x *CreatePersonalAccessTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePersonalAccessTokenRequest.ProtoReflect.Descriptor instead.
 func (*CreatePersonalAccessTokenRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{81}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *CreatePersonalAccessTokenRequest) GetName() string {
@@ -4906,7 +5040,7 @@ type CreatePersonalAccessTokenResponse struct {
 
 func (x *CreatePersonalAccessTokenResponse) Reset() {
 	*x = CreatePersonalAccessTokenResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[82]
+	mi := &file_chores_v1_chores_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4918,7 +5052,7 @@ func (x *CreatePersonalAccessTokenResponse) String() string {
 func (*CreatePersonalAccessTokenResponse) ProtoMessage() {}
 
 func (x *CreatePersonalAccessTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[82]
+	mi := &file_chores_v1_chores_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4931,7 +5065,7 @@ func (x *CreatePersonalAccessTokenResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CreatePersonalAccessTokenResponse.ProtoReflect.Descriptor instead.
 func (*CreatePersonalAccessTokenResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{82}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *CreatePersonalAccessTokenResponse) GetToken() *PersonalAccessToken {
@@ -4956,7 +5090,7 @@ type ListPersonalAccessTokensRequest struct {
 
 func (x *ListPersonalAccessTokensRequest) Reset() {
 	*x = ListPersonalAccessTokensRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[83]
+	mi := &file_chores_v1_chores_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4968,7 +5102,7 @@ func (x *ListPersonalAccessTokensRequest) String() string {
 func (*ListPersonalAccessTokensRequest) ProtoMessage() {}
 
 func (x *ListPersonalAccessTokensRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[83]
+	mi := &file_chores_v1_chores_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4981,7 +5115,7 @@ func (x *ListPersonalAccessTokensRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPersonalAccessTokensRequest.ProtoReflect.Descriptor instead.
 func (*ListPersonalAccessTokensRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{83}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{85}
 }
 
 type ListPersonalAccessTokensResponse struct {
@@ -4993,7 +5127,7 @@ type ListPersonalAccessTokensResponse struct {
 
 func (x *ListPersonalAccessTokensResponse) Reset() {
 	*x = ListPersonalAccessTokensResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[84]
+	mi := &file_chores_v1_chores_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5005,7 +5139,7 @@ func (x *ListPersonalAccessTokensResponse) String() string {
 func (*ListPersonalAccessTokensResponse) ProtoMessage() {}
 
 func (x *ListPersonalAccessTokensResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[84]
+	mi := &file_chores_v1_chores_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5018,7 +5152,7 @@ func (x *ListPersonalAccessTokensResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPersonalAccessTokensResponse.ProtoReflect.Descriptor instead.
 func (*ListPersonalAccessTokensResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{84}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *ListPersonalAccessTokensResponse) GetTokens() []*PersonalAccessToken {
@@ -5040,7 +5174,7 @@ type RevokePersonalAccessTokenRequest struct {
 
 func (x *RevokePersonalAccessTokenRequest) Reset() {
 	*x = RevokePersonalAccessTokenRequest{}
-	mi := &file_chores_v1_chores_proto_msgTypes[85]
+	mi := &file_chores_v1_chores_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5052,7 +5186,7 @@ func (x *RevokePersonalAccessTokenRequest) String() string {
 func (*RevokePersonalAccessTokenRequest) ProtoMessage() {}
 
 func (x *RevokePersonalAccessTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[85]
+	mi := &file_chores_v1_chores_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5065,7 +5199,7 @@ func (x *RevokePersonalAccessTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokePersonalAccessTokenRequest.ProtoReflect.Descriptor instead.
 func (*RevokePersonalAccessTokenRequest) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{85}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *RevokePersonalAccessTokenRequest) GetTokenId() string {
@@ -5083,7 +5217,7 @@ type RevokePersonalAccessTokenResponse struct {
 
 func (x *RevokePersonalAccessTokenResponse) Reset() {
 	*x = RevokePersonalAccessTokenResponse{}
-	mi := &file_chores_v1_chores_proto_msgTypes[86]
+	mi := &file_chores_v1_chores_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5095,7 +5229,7 @@ func (x *RevokePersonalAccessTokenResponse) String() string {
 func (*RevokePersonalAccessTokenResponse) ProtoMessage() {}
 
 func (x *RevokePersonalAccessTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chores_v1_chores_proto_msgTypes[86]
+	mi := &file_chores_v1_chores_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5108,7 +5242,7 @@ func (x *RevokePersonalAccessTokenResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RevokePersonalAccessTokenResponse.ProtoReflect.Descriptor instead.
 func (*RevokePersonalAccessTokenResponse) Descriptor() ([]byte, []int) {
-	return file_chores_v1_chores_proto_rawDescGZIP(), []int{86}
+	return file_chores_v1_chores_proto_rawDescGZIP(), []int{88}
 }
 
 var File_chores_v1_chores_proto protoreflect.FileDescriptor
@@ -5120,12 +5254,13 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x05cents\x18\x01 \x01(\x03R\x05cents\"E\n" +
 	"\x04Icon\x12'\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x13.chores.v1.IconTypeR\x04type\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"g\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\x84\x01\n" +
 	"\x06Family\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
 	"\n" +
-	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xe0\x01\n" +
+	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1b\n" +
+	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\"\xe0\x01\n" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tfamily_id\x18\x02 \x01(\tR\bfamilyId\x12\x12\n" +
@@ -5207,11 +5342,12 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x0eMonthlyEarning\x12\x1d\n" +
 	"\n" +
 	"year_month\x18\x01 \x01(\tR\tyearMonth\x12(\n" +
-	"\x06earned\x18\x02 \x01(\v2\x10.chores.v1.MoneyR\x06earned\"J\n" +
+	"\x06earned\x18\x02 \x01(\v2\x10.chores.v1.MoneyR\x06earned\"g\n" +
 	"\x13CreateFamilyRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
 	"\vparent_name\x18\x02 \x01(\tR\n" +
-	"parentName\"A\n" +
+	"parentName\x12\x1b\n" +
+	"\ttime_zone\x18\x03 \x01(\tR\btimeZone\"A\n" +
 	"\x14CreateFamilyResponse\x12)\n" +
 	"\x06family\x18\x01 \x01(\v2\x11.chores.v1.FamilyR\x06family\"\x15\n" +
 	"\x13ListFamiliesRequest\"E\n" +
@@ -5231,10 +5367,11 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x18DisableDashboardResponse\"2\n" +
 	"\x13DeleteFamilyRequest\x12\x1b\n" +
 	"\tfamily_id\x18\x01 \x01(\tR\bfamilyId\"\x16\n" +
-	"\x14DeleteFamilyResponse\"F\n" +
+	"\x14DeleteFamilyResponse\"c\n" +
 	"\x13UpdateFamilyRequest\x12\x1b\n" +
 	"\tfamily_id\x18\x01 \x01(\tR\bfamilyId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"A\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
+	"\ttime_zone\x18\x03 \x01(\tR\btimeZone\"A\n" +
 	"\x14UpdateFamilyResponse\x12)\n" +
 	"\x06family\x18\x01 \x01(\v2\x11.chores.v1.FamilyR\x06family\"m\n" +
 	"\x11CreateUserRequest\x12\x1b\n" +
@@ -5322,9 +5459,10 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x17GetChildSummaryResponse\x121\n" +
 	"\asummary\x18\x01 \x01(\v2\x17.chores.v1.ChildSummaryR\asummary\"8\n" +
 	"\x19ListChildSummariesRequest\x12\x1b\n" +
-	"\tfamily_id\x18\x01 \x01(\tR\bfamilyId\"S\n" +
+	"\tfamily_id\x18\x01 \x01(\tR\bfamilyId\"p\n" +
 	"\x1aListChildSummariesResponse\x125\n" +
-	"\tsummaries\x18\x01 \x03(\v2\x17.chores.v1.ChildSummaryR\tsummaries\"7\n" +
+	"\tsummaries\x18\x01 \x03(\v2\x17.chores.v1.ChildSummaryR\tsummaries\x12\x1b\n" +
+	"\ttime_zone\x18\x02 \x01(\tR\btimeZone\"7\n" +
 	"\x1aListMonthlyEarningsRequest\x12\x19\n" +
 	"\bchild_id\x18\x01 \x01(\tR\achildId\"P\n" +
 	"\x1bListMonthlyEarningsResponse\x121\n" +
@@ -5341,7 +5479,10 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\tfamily_id\x18\x01 \x01(\tR\bfamilyId\x12\x19\n" +
 	"\bchild_id\x18\x02 \x01(\tR\achildId\"B\n" +
 	"\x13ListPayoutsResponse\x12+\n" +
-	"\apayouts\x18\x01 \x03(\v2\x11.chores.v1.PayoutR\apayouts\"\\\n" +
+	"\apayouts\x18\x01 \x03(\v2\x11.chores.v1.PayoutR\apayouts\"2\n" +
+	"\x13DeletePayoutRequest\x12\x1b\n" +
+	"\tpayout_id\x18\x01 \x01(\tR\bpayoutId\"\x16\n" +
+	"\x14DeletePayoutResponse\"\\\n" +
 	"\n" +
 	"Membership\x12#\n" +
 	"\x04user\x18\x01 \x01(\v2\x0f.chores.v1.UserR\x04user\x12)\n" +
@@ -5394,10 +5535,11 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x04auth\x18\x03 \x01(\tR\x04auth\"\x16\n" +
 	"\x14GetPushConfigRequest\"A\n" +
 	"\x15GetPushConfigResponse\x12(\n" +
-	"\x10vapid_public_key\x18\x01 \x01(\tR\x0evapidPublicKey\"r\n" +
+	"\x10vapid_public_key\x18\x01 \x01(\tR\x0evapidPublicKey\"\x86\x01\n" +
 	"\x16SubscribeToPushRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12?\n" +
-	"\fsubscription\x18\x02 \x01(\v2\x1b.chores.v1.PushSubscriptionR\fsubscription\"\x19\n" +
+	"\fsubscription\x18\x02 \x01(\v2\x1b.chores.v1.PushSubscriptionR\fsubscription\x12\x12\n" +
+	"\x04lang\x18\x03 \x01(\tR\x04lang\"\x19\n" +
 	"\x17SubscribeToPushResponse\"8\n" +
 	"\x1aUnsubscribeFromPushRequest\x12\x1a\n" +
 	"\bendpoint\x18\x01 \x01(\tR\bendpoint\"\x1d\n" +
@@ -5445,7 +5587,7 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x1eTOKEN_PERMISSION_MANAGE_CHORES\x10\x03\x12$\n" +
 	" TOKEN_PERMISSION_MANAGE_CHILDREN\x10\x04\x12\x1c\n" +
 	"\x18TOKEN_PERMISSION_PAYOUTS\x10\x05\x12!\n" +
-	"\x1dTOKEN_PERMISSION_FAMILY_ADMIN\x10\x062\xa1\x18\n" +
+	"\x1dTOKEN_PERMISSION_FAMILY_ADMIN\x10\x062\xf2\x18\n" +
 	"\rChoresService\x12O\n" +
 	"\fCreateFamily\x12\x1e.chores.v1.CreateFamilyRequest\x1a\x1f.chores.v1.CreateFamilyResponse\x12O\n" +
 	"\fListFamilies\x12\x1e.chores.v1.ListFamiliesRequest\x1a\x1f.chores.v1.ListFamiliesResponse\x12O\n" +
@@ -5475,7 +5617,8 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x12ListChildSummaries\x12$.chores.v1.ListChildSummariesRequest\x1a%.chores.v1.ListChildSummariesResponse\x12d\n" +
 	"\x13ListMonthlyEarnings\x12%.chores.v1.ListMonthlyEarningsRequest\x1a&.chores.v1.ListMonthlyEarningsResponse\x12O\n" +
 	"\fCreatePayout\x12\x1e.chores.v1.CreatePayoutRequest\x1a\x1f.chores.v1.CreatePayoutResponse\x12L\n" +
-	"\vListPayouts\x12\x1d.chores.v1.ListPayoutsRequest\x1a\x1e.chores.v1.ListPayoutsResponse\x12X\n" +
+	"\vListPayouts\x12\x1d.chores.v1.ListPayoutsRequest\x1a\x1e.chores.v1.ListPayoutsResponse\x12O\n" +
+	"\fDeletePayout\x12\x1e.chores.v1.DeletePayoutRequest\x1a\x1f.chores.v1.DeletePayoutResponse\x12X\n" +
 	"\x0fGetMyMembership\x12!.chores.v1.GetMyMembershipRequest\x1a\".chores.v1.GetMyMembershipResponse\x12[\n" +
 	"\x10CreateInvitation\x12\".chores.v1.CreateInvitationRequest\x1a#.chores.v1.CreateInvitationResponse\x12X\n" +
 	"\x0fListInvitations\x12!.chores.v1.ListInvitationsRequest\x1a\".chores.v1.ListInvitationsResponse\x12[\n" +
@@ -5501,7 +5644,7 @@ func file_chores_v1_chores_proto_rawDescGZIP() []byte {
 }
 
 var file_chores_v1_chores_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_chores_v1_chores_proto_msgTypes = make([]protoimpl.MessageInfo, 87)
+var file_chores_v1_chores_proto_msgTypes = make([]protoimpl.MessageInfo, 89)
 var file_chores_v1_chores_proto_goTypes = []any{
 	(UserRole)(0),                             // 0: chores.v1.UserRole
 	(IconType)(0),                             // 1: chores.v1.IconType
@@ -5568,56 +5711,58 @@ var file_chores_v1_chores_proto_goTypes = []any{
 	(*CreatePayoutResponse)(nil),              // 62: chores.v1.CreatePayoutResponse
 	(*ListPayoutsRequest)(nil),                // 63: chores.v1.ListPayoutsRequest
 	(*ListPayoutsResponse)(nil),               // 64: chores.v1.ListPayoutsResponse
-	(*Membership)(nil),                        // 65: chores.v1.Membership
-	(*GetMyMembershipRequest)(nil),            // 66: chores.v1.GetMyMembershipRequest
-	(*GetMyMembershipResponse)(nil),           // 67: chores.v1.GetMyMembershipResponse
-	(*Invitation)(nil),                        // 68: chores.v1.Invitation
-	(*CreateInvitationRequest)(nil),           // 69: chores.v1.CreateInvitationRequest
-	(*CreateInvitationResponse)(nil),          // 70: chores.v1.CreateInvitationResponse
-	(*ListInvitationsRequest)(nil),            // 71: chores.v1.ListInvitationsRequest
-	(*ListInvitationsResponse)(nil),           // 72: chores.v1.ListInvitationsResponse
-	(*RevokeInvitationRequest)(nil),           // 73: chores.v1.RevokeInvitationRequest
-	(*RevokeInvitationResponse)(nil),          // 74: chores.v1.RevokeInvitationResponse
-	(*AcceptInvitationRequest)(nil),           // 75: chores.v1.AcceptInvitationRequest
-	(*AcceptInvitationResponse)(nil),          // 76: chores.v1.AcceptInvitationResponse
-	(*PushSubscription)(nil),                  // 77: chores.v1.PushSubscription
-	(*GetPushConfigRequest)(nil),              // 78: chores.v1.GetPushConfigRequest
-	(*GetPushConfigResponse)(nil),             // 79: chores.v1.GetPushConfigResponse
-	(*SubscribeToPushRequest)(nil),            // 80: chores.v1.SubscribeToPushRequest
-	(*SubscribeToPushResponse)(nil),           // 81: chores.v1.SubscribeToPushResponse
-	(*UnsubscribeFromPushRequest)(nil),        // 82: chores.v1.UnsubscribeFromPushRequest
-	(*UnsubscribeFromPushResponse)(nil),       // 83: chores.v1.UnsubscribeFromPushResponse
-	(*PersonalAccessToken)(nil),               // 84: chores.v1.PersonalAccessToken
-	(*CreatePersonalAccessTokenRequest)(nil),  // 85: chores.v1.CreatePersonalAccessTokenRequest
-	(*CreatePersonalAccessTokenResponse)(nil), // 86: chores.v1.CreatePersonalAccessTokenResponse
-	(*ListPersonalAccessTokensRequest)(nil),   // 87: chores.v1.ListPersonalAccessTokensRequest
-	(*ListPersonalAccessTokensResponse)(nil),  // 88: chores.v1.ListPersonalAccessTokensResponse
-	(*RevokePersonalAccessTokenRequest)(nil),  // 89: chores.v1.RevokePersonalAccessTokenRequest
-	(*RevokePersonalAccessTokenResponse)(nil), // 90: chores.v1.RevokePersonalAccessTokenResponse
-	(*timestamppb.Timestamp)(nil),             // 91: google.protobuf.Timestamp
+	(*DeletePayoutRequest)(nil),               // 65: chores.v1.DeletePayoutRequest
+	(*DeletePayoutResponse)(nil),              // 66: chores.v1.DeletePayoutResponse
+	(*Membership)(nil),                        // 67: chores.v1.Membership
+	(*GetMyMembershipRequest)(nil),            // 68: chores.v1.GetMyMembershipRequest
+	(*GetMyMembershipResponse)(nil),           // 69: chores.v1.GetMyMembershipResponse
+	(*Invitation)(nil),                        // 70: chores.v1.Invitation
+	(*CreateInvitationRequest)(nil),           // 71: chores.v1.CreateInvitationRequest
+	(*CreateInvitationResponse)(nil),          // 72: chores.v1.CreateInvitationResponse
+	(*ListInvitationsRequest)(nil),            // 73: chores.v1.ListInvitationsRequest
+	(*ListInvitationsResponse)(nil),           // 74: chores.v1.ListInvitationsResponse
+	(*RevokeInvitationRequest)(nil),           // 75: chores.v1.RevokeInvitationRequest
+	(*RevokeInvitationResponse)(nil),          // 76: chores.v1.RevokeInvitationResponse
+	(*AcceptInvitationRequest)(nil),           // 77: chores.v1.AcceptInvitationRequest
+	(*AcceptInvitationResponse)(nil),          // 78: chores.v1.AcceptInvitationResponse
+	(*PushSubscription)(nil),                  // 79: chores.v1.PushSubscription
+	(*GetPushConfigRequest)(nil),              // 80: chores.v1.GetPushConfigRequest
+	(*GetPushConfigResponse)(nil),             // 81: chores.v1.GetPushConfigResponse
+	(*SubscribeToPushRequest)(nil),            // 82: chores.v1.SubscribeToPushRequest
+	(*SubscribeToPushResponse)(nil),           // 83: chores.v1.SubscribeToPushResponse
+	(*UnsubscribeFromPushRequest)(nil),        // 84: chores.v1.UnsubscribeFromPushRequest
+	(*UnsubscribeFromPushResponse)(nil),       // 85: chores.v1.UnsubscribeFromPushResponse
+	(*PersonalAccessToken)(nil),               // 86: chores.v1.PersonalAccessToken
+	(*CreatePersonalAccessTokenRequest)(nil),  // 87: chores.v1.CreatePersonalAccessTokenRequest
+	(*CreatePersonalAccessTokenResponse)(nil), // 88: chores.v1.CreatePersonalAccessTokenResponse
+	(*ListPersonalAccessTokensRequest)(nil),   // 89: chores.v1.ListPersonalAccessTokensRequest
+	(*ListPersonalAccessTokensResponse)(nil),  // 90: chores.v1.ListPersonalAccessTokensResponse
+	(*RevokePersonalAccessTokenRequest)(nil),  // 91: chores.v1.RevokePersonalAccessTokenRequest
+	(*RevokePersonalAccessTokenResponse)(nil), // 92: chores.v1.RevokePersonalAccessTokenResponse
+	(*timestamppb.Timestamp)(nil),             // 93: google.protobuf.Timestamp
 }
 var file_chores_v1_chores_proto_depIdxs = []int32{
 	1,   // 0: chores.v1.Icon.type:type_name -> chores.v1.IconType
-	91,  // 1: chores.v1.Family.created_at:type_name -> google.protobuf.Timestamp
+	93,  // 1: chores.v1.Family.created_at:type_name -> google.protobuf.Timestamp
 	0,   // 2: chores.v1.User.role:type_name -> chores.v1.UserRole
-	91,  // 3: chores.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	93,  // 3: chores.v1.User.created_at:type_name -> google.protobuf.Timestamp
 	8,   // 4: chores.v1.Schedule.once:type_name -> chores.v1.OnceSchedule
 	9,   // 5: chores.v1.Schedule.weekly:type_name -> chores.v1.WeeklySchedule
 	10,  // 6: chores.v1.Schedule.cron:type_name -> chores.v1.CronSchedule
-	91,  // 7: chores.v1.Task.created_at:type_name -> google.protobuf.Timestamp
+	93,  // 7: chores.v1.Task.created_at:type_name -> google.protobuf.Timestamp
 	5,   // 8: chores.v1.Task.icon:type_name -> chores.v1.Icon
 	2,   // 9: chores.v1.Task.classification:type_name -> chores.v1.TaskClassification
 	4,   // 10: chores.v1.Task.price:type_name -> chores.v1.Money
 	11,  // 11: chores.v1.Task.schedule:type_name -> chores.v1.Schedule
-	91,  // 12: chores.v1.Task.deleted_at:type_name -> google.protobuf.Timestamp
+	93,  // 12: chores.v1.Task.deleted_at:type_name -> google.protobuf.Timestamp
 	5,   // 13: chores.v1.TaskOccurrence.icon:type_name -> chores.v1.Icon
 	4,   // 14: chores.v1.TaskOccurrence.amount:type_name -> chores.v1.Money
 	2,   // 15: chores.v1.TaskOccurrence.classification:type_name -> chores.v1.TaskClassification
-	91,  // 16: chores.v1.TaskOccurrence.completed_at:type_name -> google.protobuf.Timestamp
-	91,  // 17: chores.v1.Payout.created_at:type_name -> google.protobuf.Timestamp
+	93,  // 16: chores.v1.TaskOccurrence.completed_at:type_name -> google.protobuf.Timestamp
+	93,  // 17: chores.v1.Payout.created_at:type_name -> google.protobuf.Timestamp
 	4,   // 18: chores.v1.Payout.amount:type_name -> chores.v1.Money
 	7,   // 19: chores.v1.ChildSummary.child:type_name -> chores.v1.User
-	91,  // 20: chores.v1.ChildSummary.last_payout_at:type_name -> google.protobuf.Timestamp
+	93,  // 20: chores.v1.ChildSummary.last_payout_at:type_name -> google.protobuf.Timestamp
 	4,   // 21: chores.v1.ChildSummary.earned_last_7_days:type_name -> chores.v1.Money
 	4,   // 22: chores.v1.ChildSummary.balance:type_name -> chores.v1.Money
 	4,   // 23: chores.v1.ChildSummary.total_earned:type_name -> chores.v1.Money
@@ -5653,25 +5798,25 @@ var file_chores_v1_chores_proto_depIdxs = []int32{
 	14,  // 53: chores.v1.ListPayoutsResponse.payouts:type_name -> chores.v1.Payout
 	7,   // 54: chores.v1.Membership.user:type_name -> chores.v1.User
 	6,   // 55: chores.v1.Membership.family:type_name -> chores.v1.Family
-	65,  // 56: chores.v1.GetMyMembershipResponse.memberships:type_name -> chores.v1.Membership
-	91,  // 57: chores.v1.Invitation.created_at:type_name -> google.protobuf.Timestamp
-	91,  // 58: chores.v1.Invitation.expires_at:type_name -> google.protobuf.Timestamp
-	91,  // 59: chores.v1.Invitation.accepted_at:type_name -> google.protobuf.Timestamp
+	67,  // 56: chores.v1.GetMyMembershipResponse.memberships:type_name -> chores.v1.Membership
+	93,  // 57: chores.v1.Invitation.created_at:type_name -> google.protobuf.Timestamp
+	93,  // 58: chores.v1.Invitation.expires_at:type_name -> google.protobuf.Timestamp
+	93,  // 59: chores.v1.Invitation.accepted_at:type_name -> google.protobuf.Timestamp
 	0,   // 60: chores.v1.Invitation.role:type_name -> chores.v1.UserRole
 	0,   // 61: chores.v1.CreateInvitationRequest.role:type_name -> chores.v1.UserRole
-	68,  // 62: chores.v1.CreateInvitationResponse.invitation:type_name -> chores.v1.Invitation
-	68,  // 63: chores.v1.ListInvitationsResponse.invitations:type_name -> chores.v1.Invitation
+	70,  // 62: chores.v1.CreateInvitationResponse.invitation:type_name -> chores.v1.Invitation
+	70,  // 63: chores.v1.ListInvitationsResponse.invitations:type_name -> chores.v1.Invitation
 	7,   // 64: chores.v1.AcceptInvitationResponse.user:type_name -> chores.v1.User
 	6,   // 65: chores.v1.AcceptInvitationResponse.family:type_name -> chores.v1.Family
-	77,  // 66: chores.v1.SubscribeToPushRequest.subscription:type_name -> chores.v1.PushSubscription
-	91,  // 67: chores.v1.PersonalAccessToken.created_at:type_name -> google.protobuf.Timestamp
-	91,  // 68: chores.v1.PersonalAccessToken.last_used_at:type_name -> google.protobuf.Timestamp
+	79,  // 66: chores.v1.SubscribeToPushRequest.subscription:type_name -> chores.v1.PushSubscription
+	93,  // 67: chores.v1.PersonalAccessToken.created_at:type_name -> google.protobuf.Timestamp
+	93,  // 68: chores.v1.PersonalAccessToken.last_used_at:type_name -> google.protobuf.Timestamp
 	3,   // 69: chores.v1.PersonalAccessToken.permissions:type_name -> chores.v1.TokenPermission
-	91,  // 70: chores.v1.PersonalAccessToken.expires_at:type_name -> google.protobuf.Timestamp
+	93,  // 70: chores.v1.PersonalAccessToken.expires_at:type_name -> google.protobuf.Timestamp
 	3,   // 71: chores.v1.CreatePersonalAccessTokenRequest.permissions:type_name -> chores.v1.TokenPermission
-	91,  // 72: chores.v1.CreatePersonalAccessTokenRequest.expires_at:type_name -> google.protobuf.Timestamp
-	84,  // 73: chores.v1.CreatePersonalAccessTokenResponse.token:type_name -> chores.v1.PersonalAccessToken
-	84,  // 74: chores.v1.ListPersonalAccessTokensResponse.tokens:type_name -> chores.v1.PersonalAccessToken
+	93,  // 72: chores.v1.CreatePersonalAccessTokenRequest.expires_at:type_name -> google.protobuf.Timestamp
+	86,  // 73: chores.v1.CreatePersonalAccessTokenResponse.token:type_name -> chores.v1.PersonalAccessToken
+	86,  // 74: chores.v1.ListPersonalAccessTokensResponse.tokens:type_name -> chores.v1.PersonalAccessToken
 	17,  // 75: chores.v1.ChoresService.CreateFamily:input_type -> chores.v1.CreateFamilyRequest
 	19,  // 76: chores.v1.ChoresService.ListFamilies:input_type -> chores.v1.ListFamiliesRequest
 	27,  // 77: chores.v1.ChoresService.DeleteFamily:input_type -> chores.v1.DeleteFamilyRequest
@@ -5696,54 +5841,56 @@ var file_chores_v1_chores_proto_depIdxs = []int32{
 	59,  // 96: chores.v1.ChoresService.ListMonthlyEarnings:input_type -> chores.v1.ListMonthlyEarningsRequest
 	61,  // 97: chores.v1.ChoresService.CreatePayout:input_type -> chores.v1.CreatePayoutRequest
 	63,  // 98: chores.v1.ChoresService.ListPayouts:input_type -> chores.v1.ListPayoutsRequest
-	66,  // 99: chores.v1.ChoresService.GetMyMembership:input_type -> chores.v1.GetMyMembershipRequest
-	69,  // 100: chores.v1.ChoresService.CreateInvitation:input_type -> chores.v1.CreateInvitationRequest
-	71,  // 101: chores.v1.ChoresService.ListInvitations:input_type -> chores.v1.ListInvitationsRequest
-	73,  // 102: chores.v1.ChoresService.RevokeInvitation:input_type -> chores.v1.RevokeInvitationRequest
-	75,  // 103: chores.v1.ChoresService.AcceptInvitation:input_type -> chores.v1.AcceptInvitationRequest
-	78,  // 104: chores.v1.ChoresService.GetPushConfig:input_type -> chores.v1.GetPushConfigRequest
-	80,  // 105: chores.v1.ChoresService.SubscribeToPush:input_type -> chores.v1.SubscribeToPushRequest
-	82,  // 106: chores.v1.ChoresService.UnsubscribeFromPush:input_type -> chores.v1.UnsubscribeFromPushRequest
-	85,  // 107: chores.v1.ChoresService.CreatePersonalAccessToken:input_type -> chores.v1.CreatePersonalAccessTokenRequest
-	87,  // 108: chores.v1.ChoresService.ListPersonalAccessTokens:input_type -> chores.v1.ListPersonalAccessTokensRequest
-	89,  // 109: chores.v1.ChoresService.RevokePersonalAccessToken:input_type -> chores.v1.RevokePersonalAccessTokenRequest
-	18,  // 110: chores.v1.ChoresService.CreateFamily:output_type -> chores.v1.CreateFamilyResponse
-	20,  // 111: chores.v1.ChoresService.ListFamilies:output_type -> chores.v1.ListFamiliesResponse
-	28,  // 112: chores.v1.ChoresService.DeleteFamily:output_type -> chores.v1.DeleteFamilyResponse
-	30,  // 113: chores.v1.ChoresService.UpdateFamily:output_type -> chores.v1.UpdateFamilyResponse
-	22,  // 114: chores.v1.ChoresService.GetDashboardConfig:output_type -> chores.v1.GetDashboardConfigResponse
-	24,  // 115: chores.v1.ChoresService.SetupDashboard:output_type -> chores.v1.SetupDashboardResponse
-	26,  // 116: chores.v1.ChoresService.DisableDashboard:output_type -> chores.v1.DisableDashboardResponse
-	32,  // 117: chores.v1.ChoresService.CreateUser:output_type -> chores.v1.CreateUserResponse
-	34,  // 118: chores.v1.ChoresService.ListUsers:output_type -> chores.v1.ListUsersResponse
-	36,  // 119: chores.v1.ChoresService.UpdateUser:output_type -> chores.v1.UpdateUserResponse
-	38,  // 120: chores.v1.ChoresService.LeaveFamily:output_type -> chores.v1.LeaveFamilyResponse
-	40,  // 121: chores.v1.ChoresService.RemoveChild:output_type -> chores.v1.RemoveChildResponse
-	42,  // 122: chores.v1.ChoresService.CreateTask:output_type -> chores.v1.CreateTaskResponse
-	44,  // 123: chores.v1.ChoresService.UpdateTask:output_type -> chores.v1.UpdateTaskResponse
-	46,  // 124: chores.v1.ChoresService.DeleteTask:output_type -> chores.v1.DeleteTaskResponse
-	48,  // 125: chores.v1.ChoresService.ListTasks:output_type -> chores.v1.ListTasksResponse
-	50,  // 126: chores.v1.ChoresService.ListTaskOccurrences:output_type -> chores.v1.ListTaskOccurrencesResponse
-	52,  // 127: chores.v1.ChoresService.CompleteTask:output_type -> chores.v1.CompleteTaskResponse
-	54,  // 128: chores.v1.ChoresService.UncompleteTask:output_type -> chores.v1.UncompleteTaskResponse
-	56,  // 129: chores.v1.ChoresService.GetChildSummary:output_type -> chores.v1.GetChildSummaryResponse
-	58,  // 130: chores.v1.ChoresService.ListChildSummaries:output_type -> chores.v1.ListChildSummariesResponse
-	60,  // 131: chores.v1.ChoresService.ListMonthlyEarnings:output_type -> chores.v1.ListMonthlyEarningsResponse
-	62,  // 132: chores.v1.ChoresService.CreatePayout:output_type -> chores.v1.CreatePayoutResponse
-	64,  // 133: chores.v1.ChoresService.ListPayouts:output_type -> chores.v1.ListPayoutsResponse
-	67,  // 134: chores.v1.ChoresService.GetMyMembership:output_type -> chores.v1.GetMyMembershipResponse
-	70,  // 135: chores.v1.ChoresService.CreateInvitation:output_type -> chores.v1.CreateInvitationResponse
-	72,  // 136: chores.v1.ChoresService.ListInvitations:output_type -> chores.v1.ListInvitationsResponse
-	74,  // 137: chores.v1.ChoresService.RevokeInvitation:output_type -> chores.v1.RevokeInvitationResponse
-	76,  // 138: chores.v1.ChoresService.AcceptInvitation:output_type -> chores.v1.AcceptInvitationResponse
-	79,  // 139: chores.v1.ChoresService.GetPushConfig:output_type -> chores.v1.GetPushConfigResponse
-	81,  // 140: chores.v1.ChoresService.SubscribeToPush:output_type -> chores.v1.SubscribeToPushResponse
-	83,  // 141: chores.v1.ChoresService.UnsubscribeFromPush:output_type -> chores.v1.UnsubscribeFromPushResponse
-	86,  // 142: chores.v1.ChoresService.CreatePersonalAccessToken:output_type -> chores.v1.CreatePersonalAccessTokenResponse
-	88,  // 143: chores.v1.ChoresService.ListPersonalAccessTokens:output_type -> chores.v1.ListPersonalAccessTokensResponse
-	90,  // 144: chores.v1.ChoresService.RevokePersonalAccessToken:output_type -> chores.v1.RevokePersonalAccessTokenResponse
-	110, // [110:145] is the sub-list for method output_type
-	75,  // [75:110] is the sub-list for method input_type
+	65,  // 99: chores.v1.ChoresService.DeletePayout:input_type -> chores.v1.DeletePayoutRequest
+	68,  // 100: chores.v1.ChoresService.GetMyMembership:input_type -> chores.v1.GetMyMembershipRequest
+	71,  // 101: chores.v1.ChoresService.CreateInvitation:input_type -> chores.v1.CreateInvitationRequest
+	73,  // 102: chores.v1.ChoresService.ListInvitations:input_type -> chores.v1.ListInvitationsRequest
+	75,  // 103: chores.v1.ChoresService.RevokeInvitation:input_type -> chores.v1.RevokeInvitationRequest
+	77,  // 104: chores.v1.ChoresService.AcceptInvitation:input_type -> chores.v1.AcceptInvitationRequest
+	80,  // 105: chores.v1.ChoresService.GetPushConfig:input_type -> chores.v1.GetPushConfigRequest
+	82,  // 106: chores.v1.ChoresService.SubscribeToPush:input_type -> chores.v1.SubscribeToPushRequest
+	84,  // 107: chores.v1.ChoresService.UnsubscribeFromPush:input_type -> chores.v1.UnsubscribeFromPushRequest
+	87,  // 108: chores.v1.ChoresService.CreatePersonalAccessToken:input_type -> chores.v1.CreatePersonalAccessTokenRequest
+	89,  // 109: chores.v1.ChoresService.ListPersonalAccessTokens:input_type -> chores.v1.ListPersonalAccessTokensRequest
+	91,  // 110: chores.v1.ChoresService.RevokePersonalAccessToken:input_type -> chores.v1.RevokePersonalAccessTokenRequest
+	18,  // 111: chores.v1.ChoresService.CreateFamily:output_type -> chores.v1.CreateFamilyResponse
+	20,  // 112: chores.v1.ChoresService.ListFamilies:output_type -> chores.v1.ListFamiliesResponse
+	28,  // 113: chores.v1.ChoresService.DeleteFamily:output_type -> chores.v1.DeleteFamilyResponse
+	30,  // 114: chores.v1.ChoresService.UpdateFamily:output_type -> chores.v1.UpdateFamilyResponse
+	22,  // 115: chores.v1.ChoresService.GetDashboardConfig:output_type -> chores.v1.GetDashboardConfigResponse
+	24,  // 116: chores.v1.ChoresService.SetupDashboard:output_type -> chores.v1.SetupDashboardResponse
+	26,  // 117: chores.v1.ChoresService.DisableDashboard:output_type -> chores.v1.DisableDashboardResponse
+	32,  // 118: chores.v1.ChoresService.CreateUser:output_type -> chores.v1.CreateUserResponse
+	34,  // 119: chores.v1.ChoresService.ListUsers:output_type -> chores.v1.ListUsersResponse
+	36,  // 120: chores.v1.ChoresService.UpdateUser:output_type -> chores.v1.UpdateUserResponse
+	38,  // 121: chores.v1.ChoresService.LeaveFamily:output_type -> chores.v1.LeaveFamilyResponse
+	40,  // 122: chores.v1.ChoresService.RemoveChild:output_type -> chores.v1.RemoveChildResponse
+	42,  // 123: chores.v1.ChoresService.CreateTask:output_type -> chores.v1.CreateTaskResponse
+	44,  // 124: chores.v1.ChoresService.UpdateTask:output_type -> chores.v1.UpdateTaskResponse
+	46,  // 125: chores.v1.ChoresService.DeleteTask:output_type -> chores.v1.DeleteTaskResponse
+	48,  // 126: chores.v1.ChoresService.ListTasks:output_type -> chores.v1.ListTasksResponse
+	50,  // 127: chores.v1.ChoresService.ListTaskOccurrences:output_type -> chores.v1.ListTaskOccurrencesResponse
+	52,  // 128: chores.v1.ChoresService.CompleteTask:output_type -> chores.v1.CompleteTaskResponse
+	54,  // 129: chores.v1.ChoresService.UncompleteTask:output_type -> chores.v1.UncompleteTaskResponse
+	56,  // 130: chores.v1.ChoresService.GetChildSummary:output_type -> chores.v1.GetChildSummaryResponse
+	58,  // 131: chores.v1.ChoresService.ListChildSummaries:output_type -> chores.v1.ListChildSummariesResponse
+	60,  // 132: chores.v1.ChoresService.ListMonthlyEarnings:output_type -> chores.v1.ListMonthlyEarningsResponse
+	62,  // 133: chores.v1.ChoresService.CreatePayout:output_type -> chores.v1.CreatePayoutResponse
+	64,  // 134: chores.v1.ChoresService.ListPayouts:output_type -> chores.v1.ListPayoutsResponse
+	66,  // 135: chores.v1.ChoresService.DeletePayout:output_type -> chores.v1.DeletePayoutResponse
+	69,  // 136: chores.v1.ChoresService.GetMyMembership:output_type -> chores.v1.GetMyMembershipResponse
+	72,  // 137: chores.v1.ChoresService.CreateInvitation:output_type -> chores.v1.CreateInvitationResponse
+	74,  // 138: chores.v1.ChoresService.ListInvitations:output_type -> chores.v1.ListInvitationsResponse
+	76,  // 139: chores.v1.ChoresService.RevokeInvitation:output_type -> chores.v1.RevokeInvitationResponse
+	78,  // 140: chores.v1.ChoresService.AcceptInvitation:output_type -> chores.v1.AcceptInvitationResponse
+	81,  // 141: chores.v1.ChoresService.GetPushConfig:output_type -> chores.v1.GetPushConfigResponse
+	83,  // 142: chores.v1.ChoresService.SubscribeToPush:output_type -> chores.v1.SubscribeToPushResponse
+	85,  // 143: chores.v1.ChoresService.UnsubscribeFromPush:output_type -> chores.v1.UnsubscribeFromPushResponse
+	88,  // 144: chores.v1.ChoresService.CreatePersonalAccessToken:output_type -> chores.v1.CreatePersonalAccessTokenResponse
+	90,  // 145: chores.v1.ChoresService.ListPersonalAccessTokens:output_type -> chores.v1.ListPersonalAccessTokensResponse
+	92,  // 146: chores.v1.ChoresService.RevokePersonalAccessToken:output_type -> chores.v1.RevokePersonalAccessTokenResponse
+	111, // [111:147] is the sub-list for method output_type
+	75,  // [75:111] is the sub-list for method input_type
 	75,  // [75:75] is the sub-list for extension type_name
 	75,  // [75:75] is the sub-list for extension extendee
 	0,   // [0:75] is the sub-list for field type_name
@@ -5765,7 +5912,7 @@ func file_chores_v1_chores_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_chores_v1_chores_proto_rawDesc), len(file_chores_v1_chores_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   87,
+			NumMessages:   89,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -38,7 +38,11 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 
 	endStr := req.Msg.GetEndDate()
 	if endStr == "" {
-		endStr = scheduling.FormatDate(nowUTC())
+		today, _, err := s.familyToday(ctx, s.ro, familyID)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		endStr = scheduling.FormatDate(today)
 	}
 	startStr := req.Msg.GetStartDate()
 	if startStr == "" {

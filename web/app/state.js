@@ -2,7 +2,7 @@
 // family data from the API, and the background auto-refresh.
 
 import { call } from "./api.js";
-import { mondayOfWeekStr, todayStr } from "./helpers.js";
+import { deviceTimeZone, mondayOfWeekStr, setFamilyTimeZone, todayStr } from "./helpers.js";
 import { render } from "./shell.js";
 import { loadDashboardData } from "./dashboard.js";
 
@@ -140,10 +140,12 @@ export async function loadFamilyData() {
   state.tasks = tasksResp.tasks || [];
   state.summaries = summariesResp.summaries || [];
   state.payouts = payoutsResp.payouts || [];
+  setFamilyTimeZone(summariesResp.timeZone);
 
   if (state.userId && !state.users.find((u) => u.id === state.userId)) {
     setUserId(null);
   }
+  if (!summariesResp.timeZone && isParent()) await adoptDeviceTimeZone();
 
   const start = todayStr();
   const end = todayStr();
@@ -182,6 +184,33 @@ export async function loadFamilyData() {
     );
     state.monthlyEarningsByChild = Object.fromEntries(monthlyEntries);
   }
+}
+
+// A family created before it had a time zone has none, and the server then
+// counts its days in UTC. The first parent to open the app gives it theirs,
+// once per session per family: they can change it in Settings, and a
+// failure (a zone the server doesn't know) must not break loading.
+const timeZoneAdoptionTried = new Set();
+async function adoptDeviceTimeZone() {
+  const tz = deviceTimeZone();
+  if (!tz || timeZoneAdoptionTried.has(state.familyId)) return;
+  timeZoneAdoptionTried.add(state.familyId);
+  try {
+    await call("UpdateFamily", { familyId: state.familyId, timeZone: tz });
+  } catch {
+    return;
+  }
+  setFamilyTimeZoneLocally(tz);
+}
+
+// Records a family time zone change on the client: the family objects the
+// Settings card reads, and the date todayStr() reports.
+export function setFamilyTimeZoneLocally(tz) {
+  const fam = state.families.find((f) => f.id === state.familyId);
+  if (fam) fam.timeZone = tz;
+  const membership = state.membership && state.membership.memberships && state.membership.memberships.find((m) => m.family.id === state.familyId);
+  if (membership) membership.family.timeZone = tz;
+  setFamilyTimeZone(tz);
 }
 
 export async function loadPushConfig() {

@@ -16,6 +16,16 @@ var appNames = map[string]string{
 	"sv": "Veckopeng",
 }
 
+// AppName is the app's name in lang, English for a language it doesn't
+// know. Push notifications use it too, so they're titled the way the app
+// is on that device.
+func AppName(lang string) string {
+	if name, ok := appNames[lang]; ok {
+		return name
+	}
+	return appNames["en"]
+}
+
 // ManifestHandler serves the web app manifest with its name localized to the
 // ?lang= query parameter. It can't be a static file: the installed app's name
 // has to follow the language the user picked in the UI, and that choice lives
