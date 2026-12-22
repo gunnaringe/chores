@@ -84,6 +84,7 @@ func TestTokenPermissions_DefaultsReadAndTickOnly(t *testing.T) {
 		"CompleteTask":              http.StatusOK,
 		"CreateTask":                http.StatusForbidden,
 		"CreatePayout":              http.StatusForbidden,
+		"DeletePayout":              http.StatusForbidden,
 		"DeleteFamily":              http.StatusForbidden,
 		"CreatePersonalAccessToken": http.StatusForbidden,
 		"NoSuchMethod":              http.StatusForbidden,

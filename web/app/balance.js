@@ -14,9 +14,60 @@ import { render } from "./shell.js";
 // child's table is open at a time, the same restriction expandedFamilyRow
 // puts on the family list.
 let expandedMonthlyChildId = null;
+// Which payout is showing its inline "undo?" confirm, the same two-step
+// pattern History uses for un-ticking a chore.
+let confirmingUndoPayoutId = null;
 
 export function resetBalanceUiState() {
   expandedMonthlyChildId = null;
+  confirmingUndoPayoutId = null;
+}
+
+// One payout in the log, with an undo for one recorded by mistake (500
+// typed for 50, the wrong child): deleting it puts the amount back on the
+// balance.
+function renderPayoutRow(p) {
+  const confirming = confirmingUndoPayoutId === p.id;
+  const label = t("accounting.undoPayout");
+  const row = el(`
+    <div class="row">
+      <span>${new Date(p.createdAt).toLocaleDateString(localeTag())} <span class="pill">${escapeHtml(p.fullPayout ? t("accounting.full") : t("accounting.partial"))}</span> ${p.note ? "— " + escapeHtml(p.note) : ""}</span>
+      <div class="actions" style="align-items:center;">
+        <strong>${formatAmount(p.amount)}</strong>
+        ${
+          confirming
+            ? `<button class="danger" data-action="confirm-undo">${escapeHtml(t("accounting.confirmUndoPayout"))}</button>
+               <button type="button" class="secondary" data-action="cancel-undo">${escapeHtml(t("taskList.cancel"))}</button>`
+            : `<button type="button" class="secondary btn-icon" data-action="undo" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><span class="material-symbols-outlined">undo</span></button>`
+        }
+      </div>
+    </div>
+  `);
+  const undoBtn = row.querySelector('[data-action="undo"]');
+  if (undoBtn) {
+    undoBtn.addEventListener("click", () => {
+      confirmingUndoPayoutId = p.id;
+      render();
+    });
+  }
+  const confirmBtn = row.querySelector('[data-action="confirm-undo"]');
+  if (confirmBtn) {
+    confirmBtn.addEventListener("click", () =>
+      withError(async () => {
+        confirmingUndoPayoutId = null;
+        await call("DeletePayout", { payoutId: p.id });
+        await loadFamilyData();
+      })
+    );
+  }
+  const cancelBtn = row.querySelector('[data-action="cancel-undo"]');
+  if (cancelBtn) {
+    cancelBtn.addEventListener("click", () => {
+      confirmingUndoPayoutId = null;
+      render();
+    });
+  }
+  return row;
 }
 
 // This-month/last-month totals as a stat strip (matching the child summary
@@ -168,16 +219,7 @@ export function renderAccountingTab() {
       history
         .slice()
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-        .forEach((p) => {
-          histCard.appendChild(
-            el(`
-              <div class="row">
-                <span>${new Date(p.createdAt).toLocaleDateString(localeTag())} <span class="pill">${escapeHtml(p.fullPayout ? t("accounting.full") : t("accounting.partial"))}</span> ${p.note ? "— " + escapeHtml(p.note) : ""}</span>
-                <strong>${formatAmount(p.amount)}</strong>
-              </div>
-            `)
-          );
-        });
+        .forEach((p) => histCard.appendChild(renderPayoutRow(p)));
     }
     wrapForChild.appendChild(histCard);
     wrap.appendChild(wrapForChild);

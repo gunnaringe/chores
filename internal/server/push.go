@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"connectrpc.com/connect"
 	webpush "github.com/SherClockHolmes/webpush-go"
 
 	v1 "github.com/gunnaringe/chores/gen/chores/v1"
+	"github.com/gunnaringe/chores/web"
 )
 
 // pushSubscriber is the VAPID JWT "sub" claim. Push services don't verify
@@ -102,13 +105,14 @@ func (s *Server) SubscribeToPush(ctx context.Context, req *connect.Request[v1.Su
 	// family's device to their own notifications. The one exception is the
 	// same user re-registering with fresh keys, which is just a refresh.
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO push_subscriptions (id, user_id, family_id, endpoint, p256dh, auth, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO push_subscriptions (id, user_id, family_id, endpoint, p256dh, auth, created_at, lang)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, family_id = excluded.family_id,
-		   p256dh = excluded.p256dh, auth = excluded.auth
+		   p256dh = excluded.p256dh, auth = excluded.auth, lang = excluded.lang
 		 WHERE (push_subscriptions.p256dh = excluded.p256dh AND push_subscriptions.auth = excluded.auth)
 		    OR push_subscriptions.user_id = excluded.user_id`,
 		newID(), userID, user.FamilyId, sub.GetEndpoint(), sub.GetP256Dh(), sub.GetAuth(), formatTime(nowUTC()),
+		pushLang(req.Msg.GetLang()),
 	)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("save push subscription: %w", err))
@@ -171,18 +175,18 @@ func (s *Server) notifyTaskCompleted(familyID, excludeUserID, childName, taskTit
 	}
 
 	rows, err := s.ro.Query(
-		`SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE family_id = ? AND user_id != ?`,
+		`SELECT id, endpoint, p256dh, auth, lang FROM push_subscriptions WHERE family_id = ? AND user_id != ?`,
 		familyID, excludeUserID,
 	)
 	if err != nil {
 		log.Printf("push: query subscriptions: %v", err)
 		return
 	}
-	type target struct{ id, endpoint, p256dh, auth string }
+	type target struct{ id, endpoint, p256dh, auth, lang string }
 	var targets []target
 	for rows.Next() {
 		var t target
-		if err := rows.Scan(&t.id, &t.endpoint, &t.p256dh, &t.auth); err != nil {
+		if err := rows.Scan(&t.id, &t.endpoint, &t.p256dh, &t.auth, &t.lang); err != nil {
 			log.Printf("push: scan subscription: %v", err)
 			continue
 		}
@@ -193,20 +197,12 @@ func (s *Server) notifyTaskCompleted(familyID, excludeUserID, childName, taskTit
 		return
 	}
 
-	// No currency symbol here: which one (if any) to show is a per-device
-	// display preference set in the web UI's Settings (see formatMoney() in
-	// web/app/helpers.js), and this one push payload goes to every subscribed
-	// device in the family regardless of what each has chosen.
-	payload, err := json.Marshal(map[string]string{
-		"title": "Chores",
-		"body":  fmt.Sprintf("%s completed \"%s\" (%.2f)", childName, taskTitle, float64(amountCents)/100),
-	})
-	if err != nil {
-		log.Printf("push: build payload: %v", err)
-		return
-	}
-
 	for _, t := range targets {
+		payload, err := json.Marshal(pushMessage(t.lang, childName, taskTitle, amountCents))
+		if err != nil {
+			log.Printf("push: build payload: %v", err)
+			return
+		}
 		resp, err := webpush.SendNotification(payload, &webpush.Subscription{
 			Endpoint: t.endpoint,
 			Keys:     webpush.Keys{P256dh: t.p256dh, Auth: t.auth},
@@ -230,4 +226,58 @@ func (s *Server) notifyTaskCompleted(familyID, excludeUserID, childName, taskTit
 			}
 		}
 	}
+}
+
+// pushTexts is the "task completed" notification per UI language, the same
+// four web/i18n.js has. Each device is written to in the language it
+// subscribed with, since one family can have devices set to different ones.
+var pushTexts = map[string]struct {
+	body              string // child name, task title, amount
+	decimal, thousand string
+}{
+	"en": {"%s completed \u201c%s\u201d (%s)", ".", ","},
+	"nb": {"%s fullførte \u00ab%s\u00bb (%s)", ",", "\u00a0"},
+	"nn": {"%s fullførte \u00ab%s\u00bb (%s)", ",", "\u00a0"},
+	"sv": {"%s slutförde \u201d%s\u201d (%s)", ",", "\u00a0"},
+}
+
+// pushLang normalizes a subscription's language to one pushTexts knows,
+// with "" standing for English.
+func pushLang(lang string) string {
+	if _, ok := pushTexts[lang]; ok && lang != "en" {
+		return lang
+	}
+	return ""
+}
+
+// pushMessage builds one device's notification. No currency symbol: which
+// one (if any) to show is a per-device display preference that never
+// reaches the server (see formatMoney() in web/app/helpers.js).
+func pushMessage(lang, childName, taskTitle string, amountCents int64) map[string]string {
+	texts, ok := pushTexts[lang]
+	if !ok {
+		lang, texts = "en", pushTexts["en"]
+	}
+	return map[string]string{
+		"title": web.AppName(lang),
+		"body":  fmt.Sprintf(texts.body, childName, taskTitle, formatCents(amountCents, texts.decimal, texts.thousand)),
+	}
+}
+
+// formatCents renders cents with two decimals and grouped thousands, the
+// way the UI's money() does through toLocaleString.
+func formatCents(cents int64, decimal, thousand string) string {
+	sign := ""
+	if cents < 0 {
+		sign, cents = "-", -cents
+	}
+	whole := strconv.FormatInt(cents/100, 10)
+	var b strings.Builder
+	for i, r := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteString(thousand)
+		}
+		b.WriteRune(r)
+	}
+	return fmt.Sprintf("%s%s%s%02d", sign, b.String(), decimal, cents%100)
 }

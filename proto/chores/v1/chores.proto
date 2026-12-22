@@ -41,6 +41,11 @@ message Family {
   string id = 1;
   string name = 2;
   google.protobuf.Timestamp created_at = 3;
+  // IANA time zone name (e.g. "Europe/Oslo") that decides where the
+  // family's day starts and ends: what "today" is for completing a chore,
+  // earned-today and this-week figures. Empty means it was never set, and
+  // the server then counts days in UTC.
+  string time_zone = 4;
 }
 
 message User {
@@ -283,6 +288,9 @@ message CreateFamilyRequest {
   // to their login identity. This is their display name; if empty, their
   // login profile's name (or email) is used.
   string parent_name = 2;
+  // Optional IANA time zone name; see Family.time_zone. A name the server
+  // doesn't know is ignored rather than failing the call.
+  string time_zone = 3;
 }
 message CreateFamilyResponse {
   Family family = 1;
@@ -335,7 +343,10 @@ message DeleteFamilyResponse {}
 
 message UpdateFamilyRequest {
   string family_id = 1;
+  // Each field left empty is left unchanged; at least one must be set.
   string name = 2;
+  // IANA time zone name; see Family.time_zone.
+  string time_zone = 3;
 }
 message UpdateFamilyResponse {
   Family family = 1;
@@ -512,6 +523,9 @@ message ListChildSummariesRequest {
 }
 message ListChildSummariesResponse {
   repeated ChildSummary summaries = 1;
+  // Family.time_zone, for the kiosk, which has no Family to read it from.
+  // Empty when the family hasn't set one.
+  string time_zone = 2;
 }
 
 message ListMonthlyEarningsRequest {
@@ -547,6 +561,12 @@ message ListPayoutsRequest {
 message ListPayoutsResponse {
   repeated Payout payouts = 1;
 }
+// Removes a payout recorded by mistake, which puts its amount back on the
+// child's balance. Parents only.
+message DeletePayoutRequest {
+  string payout_id = 1;
+}
+message DeletePayoutResponse {}
 
 // ---- Membership and invitations -------------------------------------------
 
@@ -657,6 +677,10 @@ message GetPushConfigResponse {
 message SubscribeToPushRequest {
   string user_id = 1;
   PushSubscription subscription = 2;
+  // UI language of the subscribing device ("en", "nb", "nn", "sv"), which
+  // notifications to it are written in. Empty or unknown means English.
+  // Re-subscribing the same endpoint updates it.
+  string lang = 3;
 }
 message SubscribeToPushResponse {}
 
@@ -774,6 +798,7 @@ service ChoresService {
 
   rpc CreatePayout(CreatePayoutRequest) returns (CreatePayoutResponse);
   rpc ListPayouts(ListPayoutsRequest) returns (ListPayoutsResponse);
+  rpc DeletePayout(DeletePayoutRequest) returns (DeletePayoutResponse);
 
   rpc GetMyMembership(GetMyMembershipRequest) returns (GetMyMembershipResponse);
   rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);

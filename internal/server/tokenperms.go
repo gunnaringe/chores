@@ -79,6 +79,7 @@ var tokenMethodPermission = map[string]v1.TokenPermission{
 	"RemoveChild": v1.TokenPermission_TOKEN_PERMISSION_MANAGE_CHILDREN,
 
 	"CreatePayout": v1.TokenPermission_TOKEN_PERMISSION_PAYOUTS,
+	"DeletePayout": v1.TokenPermission_TOKEN_PERMISSION_PAYOUTS,
 
 	"CreateFamily":       v1.TokenPermission_TOKEN_PERMISSION_FAMILY_ADMIN,
 	"UpdateFamily":       v1.TokenPermission_TOKEN_PERMISSION_FAMILY_ADMIN,

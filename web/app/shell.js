@@ -4,7 +4,7 @@
 
 import { call } from "./api.js";
 import { currentUser, getHomeUserId, isParent, loadFamilyData, loadMembership, roleLabel, selectMembership, setUserId, state, withError } from "./state.js";
-import { CURRENCIES, avatarHtml, el, escapeHtml, getCurrency, getTheme, setCurrency, setTheme } from "./helpers.js";
+import { CURRENCIES, avatarHtml, deviceTimeZone, el, escapeHtml, getCurrency, getTheme, setCurrency, setTheme } from "./helpers.js";
 import { renderChildTasksTab, renderTodayTab } from "./today.js";
 import { renderAddTaskFab, renderTaskSheet, renderTasksManagementTab, resetTasksUiState, taskSheetIsOpen } from "./tasks.js";
 import { renderHistoryTab, resetHistoryUiState } from "./history.js";
@@ -13,6 +13,7 @@ import { resetFamilyUiState } from "./family.js";
 import { renderSettingsTab } from "./settings.js";
 import { apiKeysPageOpen, renderApiKeysPage, resetApiKeysUiState } from "./apikeys.js";
 import { renderDashboardKeyPrompt, renderDashboardSettingsScreen, renderDashboardTodayView } from "./dashboard.js";
+import { syncPushLanguage } from "./push.js";
 
 export function renderLangSwitcher() {
   const current = getLang();
@@ -30,6 +31,7 @@ export function renderLangSwitcher() {
     // The app's name is translated, so the tab title and the name an install
     // would take have to be restamped, not just the rendered UI.
     applyAppName();
+    syncPushLanguage();
     render();
   });
   return card;
@@ -345,7 +347,7 @@ export function renderQrPanel(value) {
 // identity auto-bind. Leaves the new family selected — callers still need
 // their own loadFamilyData() afterward.
 export async function createFamilyAndSwitchTo(name, yourName) {
-  await call("CreateFamily", { name, parentName: yourName });
+  await call("CreateFamily", { name, parentName: yourName, timeZone: deviceTimeZone() });
   await loadMembership();
   if (state.membership.bound && state.membership.memberships.length) {
     selectMembership(state.membership.memberships[state.membership.memberships.length - 1]);

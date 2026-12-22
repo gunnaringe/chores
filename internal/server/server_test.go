@@ -422,7 +422,7 @@ func TestChildInvitation_BindsAndRestrictsToSelf(t *testing.T) {
 		t.Fatalf("CreateTask (parent): %v", err)
 	}
 	if _, err := s.CompleteTask(ctxChild, connect.NewRequest(&v1.CompleteTaskRequest{
-		TaskId: task.Msg.Task.Id, ChildId: childID, DueDate: "2024-01-01",
+		TaskId: task.Msg.Task.Id, ChildId: childID, DueDate: scheduling.FormatDate(nowUTC()),
 	})); err != nil {
 		t.Fatalf("CompleteTask as self: %v", err)
 	}
@@ -492,6 +492,7 @@ func TestChild_CannotActOnBehalfOfSibling(t *testing.T) {
 	// Earn something first: a payout can't exceed the child's balance, so
 	// each needs completions to pay out against. A is paid one day's worth,
 	// B two.
+	backdateTask(t, s, task.Msg.Task.Id, "2023-12-31T00:00:00Z")
 	for _, c := range []struct {
 		childID string
 		dates   []string
@@ -558,6 +559,7 @@ func TestTaskAssignment(t *testing.T) {
 		t.Fatalf("expected task assigned to [%s], got %v", childA.Msg.User.Id, got)
 	}
 
+	backdateTask(t, s, task.Msg.Task.Id, "2023-12-31T00:00:00Z")
 	// Child B isn't assigned, so completing on their behalf must fail...
 	if _, err := s.CompleteTask(ctx, connect.NewRequest(&v1.CompleteTaskRequest{
 		TaskId: task.Msg.Task.Id, ChildId: childB.Msg.User.Id, DueDate: "2024-01-01",
@@ -971,6 +973,7 @@ func TestChildSummary_EarnedThisWeek(t *testing.T) {
 	monday := mondayOfWeek(nowUTC())
 	inWeek := scheduling.FormatDate(monday)
 	beforeWeek := scheduling.FormatDate(monday.AddDate(0, 0, -1)) // last Sunday: the prior week
+	backdateTask(t, s, task.Msg.Task.Id, formatTime(monday.AddDate(0, 0, -7)))
 
 	if _, err := s.CompleteTask(ctx, connect.NewRequest(&v1.CompleteTaskRequest{
 		TaskId: task.Msg.Task.Id, ChildId: child.Msg.User.Id, DueDate: inWeek,
@@ -1428,6 +1431,7 @@ func TestRemoveChild_CascadesAssignmentsAndHistory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTask: %v", err)
 	}
+	backdateTask(t, s, task.Msg.Task.Id, "2023-12-31T00:00:00Z")
 	if _, err := s.CompleteTask(ctx, connect.NewRequest(&v1.CompleteTaskRequest{
 		TaskId: task.Msg.Task.Id, ChildId: child.Msg.User.Id, DueDate: "2024-01-01",
 	})); err != nil {

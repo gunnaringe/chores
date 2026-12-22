@@ -103,6 +103,9 @@ const (
 	// ChoresServiceListPayoutsProcedure is the fully-qualified name of the ChoresService's ListPayouts
 	// RPC.
 	ChoresServiceListPayoutsProcedure = "/chores.v1.ChoresService/ListPayouts"
+	// ChoresServiceDeletePayoutProcedure is the fully-qualified name of the ChoresService's
+	// DeletePayout RPC.
+	ChoresServiceDeletePayoutProcedure = "/chores.v1.ChoresService/DeletePayout"
 	// ChoresServiceGetMyMembershipProcedure is the fully-qualified name of the ChoresService's
 	// GetMyMembership RPC.
 	ChoresServiceGetMyMembershipProcedure = "/chores.v1.ChoresService/GetMyMembership"
@@ -164,6 +167,7 @@ type ChoresServiceClient interface {
 	ListMonthlyEarnings(context.Context, *connect.Request[v1.ListMonthlyEarningsRequest]) (*connect.Response[v1.ListMonthlyEarningsResponse], error)
 	CreatePayout(context.Context, *connect.Request[v1.CreatePayoutRequest]) (*connect.Response[v1.CreatePayoutResponse], error)
 	ListPayouts(context.Context, *connect.Request[v1.ListPayoutsRequest]) (*connect.Response[v1.ListPayoutsResponse], error)
+	DeletePayout(context.Context, *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error)
 	GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error)
 	CreateInvitation(context.Context, *connect.Request[v1.CreateInvitationRequest]) (*connect.Response[v1.CreateInvitationResponse], error)
 	ListInvitations(context.Context, *connect.Request[v1.ListInvitationsRequest]) (*connect.Response[v1.ListInvitationsResponse], error)
@@ -332,6 +336,12 @@ func NewChoresServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(choresServiceMethods.ByName("ListPayouts")),
 			connect.WithClientOptions(opts...),
 		),
+		deletePayout: connect.NewClient[v1.DeletePayoutRequest, v1.DeletePayoutResponse](
+			httpClient,
+			baseURL+ChoresServiceDeletePayoutProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("DeletePayout")),
+			connect.WithClientOptions(opts...),
+		),
 		getMyMembership: connect.NewClient[v1.GetMyMembershipRequest, v1.GetMyMembershipResponse](
 			httpClient,
 			baseURL+ChoresServiceGetMyMembershipProcedure,
@@ -427,6 +437,7 @@ type choresServiceClient struct {
 	listMonthlyEarnings       *connect.Client[v1.ListMonthlyEarningsRequest, v1.ListMonthlyEarningsResponse]
 	createPayout              *connect.Client[v1.CreatePayoutRequest, v1.CreatePayoutResponse]
 	listPayouts               *connect.Client[v1.ListPayoutsRequest, v1.ListPayoutsResponse]
+	deletePayout              *connect.Client[v1.DeletePayoutRequest, v1.DeletePayoutResponse]
 	getMyMembership           *connect.Client[v1.GetMyMembershipRequest, v1.GetMyMembershipResponse]
 	createInvitation          *connect.Client[v1.CreateInvitationRequest, v1.CreateInvitationResponse]
 	listInvitations           *connect.Client[v1.ListInvitationsRequest, v1.ListInvitationsResponse]
@@ -560,6 +571,11 @@ func (c *choresServiceClient) ListPayouts(ctx context.Context, req *connect.Requ
 	return c.listPayouts.CallUnary(ctx, req)
 }
 
+// DeletePayout calls chores.v1.ChoresService.DeletePayout.
+func (c *choresServiceClient) DeletePayout(ctx context.Context, req *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error) {
+	return c.deletePayout.CallUnary(ctx, req)
+}
+
 // GetMyMembership calls chores.v1.ChoresService.GetMyMembership.
 func (c *choresServiceClient) GetMyMembership(ctx context.Context, req *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error) {
 	return c.getMyMembership.CallUnary(ctx, req)
@@ -641,6 +657,7 @@ type ChoresServiceHandler interface {
 	ListMonthlyEarnings(context.Context, *connect.Request[v1.ListMonthlyEarningsRequest]) (*connect.Response[v1.ListMonthlyEarningsResponse], error)
 	CreatePayout(context.Context, *connect.Request[v1.CreatePayoutRequest]) (*connect.Response[v1.CreatePayoutResponse], error)
 	ListPayouts(context.Context, *connect.Request[v1.ListPayoutsRequest]) (*connect.Response[v1.ListPayoutsResponse], error)
+	DeletePayout(context.Context, *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error)
 	GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error)
 	CreateInvitation(context.Context, *connect.Request[v1.CreateInvitationRequest]) (*connect.Response[v1.CreateInvitationResponse], error)
 	ListInvitations(context.Context, *connect.Request[v1.ListInvitationsRequest]) (*connect.Response[v1.ListInvitationsResponse], error)
@@ -805,6 +822,12 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(choresServiceMethods.ByName("ListPayouts")),
 		connect.WithHandlerOptions(opts...),
 	)
+	choresServiceDeletePayoutHandler := connect.NewUnaryHandler(
+		ChoresServiceDeletePayoutProcedure,
+		svc.DeletePayout,
+		connect.WithSchema(choresServiceMethods.ByName("DeletePayout")),
+		connect.WithHandlerOptions(opts...),
+	)
 	choresServiceGetMyMembershipHandler := connect.NewUnaryHandler(
 		ChoresServiceGetMyMembershipProcedure,
 		svc.GetMyMembership,
@@ -921,6 +944,8 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 			choresServiceCreatePayoutHandler.ServeHTTP(w, r)
 		case ChoresServiceListPayoutsProcedure:
 			choresServiceListPayoutsHandler.ServeHTTP(w, r)
+		case ChoresServiceDeletePayoutProcedure:
+			choresServiceDeletePayoutHandler.ServeHTTP(w, r)
 		case ChoresServiceGetMyMembershipProcedure:
 			choresServiceGetMyMembershipHandler.ServeHTTP(w, r)
 		case ChoresServiceCreateInvitationProcedure:
@@ -1046,6 +1071,10 @@ func (UnimplementedChoresServiceHandler) CreatePayout(context.Context, *connect.
 
 func (UnimplementedChoresServiceHandler) ListPayouts(context.Context, *connect.Request[v1.ListPayoutsRequest]) (*connect.Response[v1.ListPayoutsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.ListPayouts is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) DeletePayout(context.Context, *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.DeletePayout is not implemented"))
 }
 
 func (UnimplementedChoresServiceHandler) GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error) {

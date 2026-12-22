@@ -32,6 +32,7 @@ self-hosting it removed the one place visitors' IP addresses went to Google.
   - [The parent view](#the-parent-view)
   - [The child view](#the-child-view)
   - [Balance and payouts](#balance-and-payouts)
+  - [Which day it is](#which-day-it-is)
   - [Multiple families](#multiple-families)
   - [Auto-refresh and the Settings page](#auto-refresh-and-the-settings-page)
   - [The welcome page](#the-welcome-page)
@@ -210,7 +211,32 @@ table underneath going back further. That table stays available past the
 into `child_monthly_earnings` before deleting the occurrence rows it was
 summed from, the same way it carries a purged balance into `child_ledger`.
 
-Parents can pay out the full balance or a partial amount.
+Parents can pay out the full balance or a partial amount. Each entry in a
+child's payout history has an undo button (a two-step inline confirm, like
+History's): undoing deletes the payout, which puts its amount back on the
+balance. That's the fix for a payout typed wrong or made to the wrong
+child (`DeletePayout`, parents only).
+
+### Which day it is
+
+A family has a time zone (Settings, under the family's name; `Family.time_zone`),
+and "today" means the family's today everywhere it matters: the date a chore
+is ticked off for, earned today and this week, this month on Balance, and
+the kiosk. Every phone and the kiosk therefore agree on the day, even a
+parent's phone in another country. A new family gets its creator's browser
+zone. A family from before the setting existed gets the zone of the first
+parent to open the app; until then the server counts in UTC.
+
+The server also decides which dates a chore can be ticked off for, since
+the balance sums every completion it records:
+
+- Never after the family's today (with no zone set, one day after UTC's,
+  so a family east of UTC can still tick off the first hours of its day).
+- Only a parent can tick or untick anything older than yesterday; a
+  child's login and the kiosk can't. Parents backfill from History.
+- Only a date the task is actually due: its schedule matches, it isn't
+  paused, and it already existed. An occurrence already on record (a
+  completion, or one frozen by a task edit) can always be ticked again.
 
 ### Multiple families
 
@@ -311,7 +337,9 @@ browser. Enabling notifications from the Settings page subscribes the
 current browser via `PushManager` and registers that subscription with the
 server; completing a task then pushes a notification to every *other*
 subscribed device in the family (not the one that just completed it) with
-the child's name and the task title. A subscription the push service
+the child's name, the task title and the amount, written in the language
+that device uses the app in (see Language below). Ticking off something
+already done (a double tap, a retry) sends nothing. A subscription the push service
 reports as gone (the browser unsubscribed, or it expired) is cleaned up
 automatically on the next send attempt.
 
@@ -400,7 +428,10 @@ The app's own name is part of that: it's **Chores** in English,
 Swedish, including the name an installed PWA takes (see Installing as an
 app below). Because the manifest is JSON served by Go while the UI is JS,
 those names are declared twice — `app.name` in `web/i18n.js` and `appNames`
-in `web/manifest.go` — and have to be kept in step.
+in `web/manifest.go` — and have to be kept in step. Push notifications take
+their title from `appNames` too, and their text from `pushTexts` in
+`internal/server/push.go`, in the language each device subscribed with (sent
+with the subscription, and re-sent when the language changes).
 
 Only English and Bokmål have their own welcome-page screenshots — Nynorsk
 uses the Bokmål set and Swedish the English one (see The welcome page above).
@@ -646,7 +677,7 @@ family it belongs to, but only for the permissions the key was created with:
 | Tick off tasks | `CompleteTask`, `UncompleteTask` |
 | Manage tasks | `CreateTask`, `UpdateTask`, `DeleteTask` |
 | Manage children | `CreateUser`, `RemoveChild` |
-| Payouts | `CreatePayout` |
+| Payouts | `CreatePayout`, `DeletePayout` |
 | Family admin | creating, renaming and deleting families, the kiosk key, invitations, `UpdateUser`, `LeaveFamily` |
 
 A new key gets Read and Tick off tasks unless the request names others.

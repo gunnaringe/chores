@@ -67,11 +67,15 @@ func (s *Server) totalEarnedCents(ctx context.Context, q querier, childID string
 	return earned.Int64 + carried, nil
 }
 
-func (s *Server) computeSummary(ctx context.Context, child *v1.User) (*v1.ChildSummary, error) {
+// computeSummary takes the family's current date (see familyToday), so
+// earned-today and this-week follow the family's day rather than UTC's.
+func (s *Server) computeSummary(ctx context.Context, child *v1.User, familyToday time.Time) (*v1.ChildSummary, error) {
 	var earnedLast7Days, earnedToday, earnedThisWeek, totalPaidOut sql.NullInt64
+	// Last 7 days is measured on completion timestamps, so it is the same
+	// rolling window in every time zone.
 	sevenDaysAgo := formatTime(nowUTC().AddDate(0, 0, -7))
-	today := scheduling.FormatDate(nowUTC())
-	startOfWeek := scheduling.FormatDate(mondayOfWeek(nowUTC()))
+	today := scheduling.FormatDate(familyToday)
+	startOfWeek := scheduling.FormatDate(mondayOfWeek(familyToday))
 
 	// Includes anything carried forward when older occurrences were purged;
 	// the windowed figures below need no such adjustment, since they only
@@ -162,7 +166,11 @@ func (s *Server) GetChildSummary(ctx context.Context, req *connect.Request[v1.Ge
 	if err := s.requireSelfOrParent(ctx, child.FamilyId, childID); err != nil {
 		return nil, err
 	}
-	summary, err := s.computeSummary(ctx, child)
+	today, _, err := s.familyToday(ctx, s.ro, child.FamilyId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	summary, err := s.computeSummary(ctx, child, today)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -211,13 +219,25 @@ func (s *Server) ListChildSummaries(ctx context.Context, req *connect.Request[v1
 		children = append(children, u)
 	}
 
+	loc, tzSet, err := s.familyLocation(ctx, s.ro, familyID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	today, err := scheduling.ParseDate(scheduling.FormatDate(nowUTC().In(loc)))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 	var summaries []*v1.ChildSummary
 	for _, c := range children {
-		summary, err := s.computeSummary(ctx, c)
+		summary, err := s.computeSummary(ctx, c, today)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 		summaries = append(summaries, summary)
 	}
-	return connect.NewResponse(&v1.ListChildSummariesResponse{Summaries: summaries}), nil
+	timeZone := ""
+	if tzSet {
+		timeZone = loc.String()
+	}
+	return connect.NewResponse(&v1.ListChildSummariesResponse{Summaries: summaries, TimeZone: timeZone}), nil
 }

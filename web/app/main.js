@@ -7,6 +7,7 @@ import { loadAuth, loadFamilyData, loadMembership, loadPushConfig, selectMembers
 import { applyTheme, getTheme } from "./helpers.js";
 import { bootDashboard, isDashboardRoute } from "./dashboard.js";
 import { startSnow } from "./snow.js";
+import { syncPushLanguage } from "./push.js";
 
 // Read-only fields holding something to copy (invite links, dashboard
 // keys, tokens) select their whole value on click. Delegated from here
@@ -70,5 +71,6 @@ if (isDashboardRoute()) {
     } catch (e) {
       console.warn("push config unavailable:", e);
     }
+    syncPushLanguage();
   });
 }

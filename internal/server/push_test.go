@@ -257,3 +257,26 @@ func boundUserID(t *testing.T, s *Server, sub, familyID string) string {
 	}
 	return id
 }
+
+func TestPushMessage_InTheDevicesLanguage(t *testing.T) {
+	for _, c := range []struct {
+		lang, title, body string
+	}{
+		{"", "Chores", "Emma completed \u201cDishes\u201d (1,234.50)"},
+		{"nb", "Ukepenger", "Emma fullførte \u00abDishes\u00bb (1\u00a0234,50)"},
+		{"nn", "Vekepengar", "Emma fullførte \u00abDishes\u00bb (1\u00a0234,50)"},
+		{"sv", "Veckopeng", "Emma slutförde \u201dDishes\u201d (1\u00a0234,50)"},
+		{"xx", "Chores", "Emma completed \u201cDishes\u201d (1,234.50)"},
+	} {
+		got := pushMessage(c.lang, "Emma", "Dishes", 123450)
+		if got["title"] != c.title || got["body"] != c.body {
+			t.Errorf("%q: got %q / %q", c.lang, got["title"], got["body"])
+		}
+	}
+	if got := formatCents(5, ".", ","); got != "0.05" {
+		t.Errorf("formatCents(5) = %q", got)
+	}
+	if got := formatCents(100000000, ".", ","); got != "1,000,000.00" {
+		t.Errorf("formatCents(1e8) = %q", got)
+	}
+}

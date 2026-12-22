@@ -84,6 +84,21 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_families_dashboard_key ON families(dashboard_key)`); err != nil {
 		return fmt.Errorf("create idx_families_dashboard_key: %w", err)
 	}
+	if !familyCols["time_zone"] {
+		if _, err := db.Exec(`ALTER TABLE families ADD COLUMN time_zone TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add families.time_zone: %w", err)
+		}
+	}
+
+	pushCols, err := columnSet(db, "push_subscriptions")
+	if err != nil {
+		return err
+	}
+	if !pushCols["lang"] {
+		if _, err := db.Exec(`ALTER TABLE push_subscriptions ADD COLUMN lang TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add push_subscriptions.lang: %w", err)
+		}
+	}
 
 	userCols, err := columnSet(db, "users")
 	if err != nil {

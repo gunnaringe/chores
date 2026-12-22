@@ -116,7 +116,38 @@ export function applyTheme() {
   if (meta) meta.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
 }
 
+// The family's IANA time zone, or "" to use the device's own. "Today" is
+// the family's day, not the device's: the server refuses to tick a chore
+// off for a date past the family's today, so a parent travelling a few
+// zones east must still see (and tick) the day it is at home. Set by
+// loadFamilyData()/loadDashboardData() from ListChildSummaries.
+let familyTimeZone = "";
+export function setFamilyTimeZone(tz) {
+  familyTimeZone = tz || "";
+}
+
+// The device's IANA time zone, "" if the browser won't say.
+export function deviceTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    return "";
+  }
+}
+
 export const todayStr = () => {
+  if (familyTimeZone) {
+    try {
+      const parts = Object.fromEntries(
+        new Intl.DateTimeFormat("en-US", { timeZone: familyTimeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+          .formatToParts(new Date())
+          .map((p) => [p.type, p.value])
+      );
+      return `${parts.year}-${parts.month}-${parts.day}`;
+    } catch {
+      // A zone this browser doesn't know: fall back to the device's date.
+    }
+  }
   const d = new Date();
   const tz = d.getTimezoneOffset();
   const local = new Date(d.getTime() - tz * 60000);
@@ -137,7 +168,9 @@ export function dayBeforeStr(dateStr) {
 // Monday of the current calendar week, matching the Monday-first week the
 // UI shows elsewhere (as opposed to a rolling 7-day window).
 export function mondayOfWeekStr() {
-  const d = new Date();
+  // From todayStr()'s components, so the week follows the family's day too.
+  const [y, m, day] = todayStr().split("-").map(Number);
+  const d = new Date(y, m - 1, day);
   const daysSinceMonday = (d.getDay() + 6) % 7; // Mon=0..Sun=6
   d.setDate(d.getDate() - daysSinceMonday);
   const tz = d.getTimezoneOffset();

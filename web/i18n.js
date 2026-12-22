@@ -35,6 +35,9 @@ const TRANSLATIONS = {
     "family.createBtn": "Create family",
     "family.renameHeading": "Family name",
     "family.renameSave": "Save",
+    "family.timeZoneHeading": "Time zone",
+    "family.timeZoneHint": "Decides when the family’s day starts and ends: which day chores are ticked off for, and what counts as earned today. Shared by every device and the kiosk.",
+    "family.timeZoneUnset": "Not set (UTC)",
     "family.renameRequired": "Family name is required",
 
     "userPicker.whoIsUsing": "Who's using the app right now?",
@@ -287,6 +290,8 @@ const TRANSLATIONS = {
     "accounting.amountExceedsBalance": "Enter an amount no higher than the balance owed",
     "accounting.historyHeading": "Payout history",
     "accounting.noPayouts": "No payouts yet.",
+    "accounting.undoPayout": "Undo payout",
+    "accounting.confirmUndoPayout": "Undo payout?",
     "accounting.full": "full",
     "accounting.partial": "partial",
 
@@ -388,6 +393,9 @@ const TRANSLATIONS = {
     "family.createBtn": "Opprett familie",
     "family.renameHeading": "Familienavn",
     "family.renameSave": "Lagre",
+    "family.timeZoneHeading": "Tidssone",
+    "family.timeZoneHint": "Bestemmer når familiens dag begynner og slutter: hvilken dag oppgaver hukes av for, og hva som regnes som tjent i dag. Gjelder alle enheter og dashbordet.",
+    "family.timeZoneUnset": "Ikke satt (UTC)",
     "family.renameRequired": "Familienavn er påkrevd",
 
     "userPicker.whoIsUsing": "Hvem bruker appen nå?",
@@ -640,6 +648,8 @@ const TRANSLATIONS = {
     "accounting.amountExceedsBalance": "Angi et beløp som ikke er høyere enn utestående saldo",
     "accounting.historyHeading": "Utbetalingshistorikk",
     "accounting.noPayouts": "Ingen utbetalinger ennå.",
+    "accounting.undoPayout": "Angre utbetaling",
+    "accounting.confirmUndoPayout": "Angre utbetaling?",
     "accounting.full": "hel",
     "accounting.partial": "del",
 
@@ -741,6 +751,9 @@ const TRANSLATIONS = {
     "family.createBtn": "Opprett familie",
     "family.renameHeading": "Familienamn",
     "family.renameSave": "Lagre",
+    "family.timeZoneHeading": "Tidssone",
+    "family.timeZoneHint": "Avgjer når dagen til familien byrjar og sluttar: kva dag oppgåver blir huka av for, og kva som blir rekna som tent i dag. Gjeld alle einingar og dashbordet.",
+    "family.timeZoneUnset": "Ikkje sett (UTC)",
     "family.renameRequired": "Familienamn er påkravd",
 
     "userPicker.whoIsUsing": "Kven brukar appen no?",
@@ -993,6 +1006,8 @@ const TRANSLATIONS = {
     "accounting.amountExceedsBalance": "Skriv inn eit beløp som ikkje er høgare enn utståande saldo",
     "accounting.historyHeading": "Utbetalingshistorikk",
     "accounting.noPayouts": "Ingen utbetalingar enno.",
+    "accounting.undoPayout": "Angre utbetaling",
+    "accounting.confirmUndoPayout": "Angre utbetaling?",
     "accounting.full": "heil",
     "accounting.partial": "del",
 
@@ -1094,6 +1109,9 @@ const TRANSLATIONS = {
     "family.createBtn": "Skapa familj",
     "family.renameHeading": "Familjenamn",
     "family.renameSave": "Spara",
+    "family.timeZoneHeading": "Tidszon",
+    "family.timeZoneHint": "Avgör när familjens dag börjar och slutar: vilken dag sysslor bockas av för och vad som räknas som intjänat i dag. Gäller alla enheter och dashboarden.",
+    "family.timeZoneUnset": "Inte inställd (UTC)",
     "family.renameRequired": "Familjenamn krävs",
 
     "userPicker.whoIsUsing": "Vem använder appen just nu?",
@@ -1346,6 +1364,8 @@ const TRANSLATIONS = {
     "accounting.amountExceedsBalance": "Ange ett belopp som inte är högre än det utestående saldot",
     "accounting.historyHeading": "Utbetalningshistorik",
     "accounting.noPayouts": "Inga utbetalningar ännu.",
+    "accounting.undoPayout": "Ångra utbetalning",
+    "accounting.confirmUndoPayout": "Ångra utbetalning?",
     "accounting.full": "hel",
     "accounting.partial": "del",
 
