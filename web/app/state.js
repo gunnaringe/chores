@@ -28,7 +28,7 @@ export const state = {
   editingTaskId: null,
   addingTask: false, // whether the task editor sheet is open on a new task
   pushConfig: null, // { vapidPublicKey }
-  historyRecent: [], // completions from this Monday through today
+  historyRecent: [], // occurrences from this Monday through today; a child login gets only their own
   monthlyEarningsByChild: {}, // child id -> [{yearMonth, earned}], most recent first (Balance tab)
   historyLater: [], // accumulated older pages, oldest loaded last
   historyLaterOffset: 0,
@@ -146,7 +146,7 @@ function ticksAsParent() {
 // the reload that follows brings the real ones. The same occurrence can be in
 // more than one list.
 function setStatusLocally(key, status) {
-  const copies = [...state.occurrences, ...state.catchUp, ...state.awaiting].filter((o) => tickKey(o) === key);
+  const copies = [...state.occurrences, ...state.catchUp, ...state.awaiting, ...state.historyRecent].filter((o) => tickKey(o) === key);
   if (!copies.length) return;
   const occ = copies[0];
   const paid = (status === "done" ? 1 : 0) - (occ.completedAt ? 1 : 0);
@@ -264,12 +264,17 @@ export async function loadFamilyData() {
   if (!summariesResp.timeZone && isParent()) await adoptDeviceTimeZone();
 
   const day = todayStr();
-  const [occResp, awaitingResp] = await Promise.all([
+  // The week so far is for History's recent groups and the weekly summary, at
+  // most seven days of occurrences. The rest of History is loaded on demand,
+  // only while that tab is open.
+  const [occResp, weekResp, awaitingResp] = await Promise.all([
     call("ListTaskOccurrences", { familyId: state.familyId, startDate: dayBeforeStr(day), endDate: day }),
+    call("ListTaskOccurrences", { familyId: state.familyId, startDate: mondayOfWeekStr(), endDate: day }),
     isParent() ? call("ListTaskOccurrences", { familyId: state.familyId, awaitingApproval: true }) : {},
   ]);
   state.summaries = summariesResp.summaries || [];
   state.awaiting = awaitingResp.occurrences || [];
+  state.historyRecent = weekResp.occurrences || [];
   setLoadedOccurrences(day, occResp.occurrences || []);
 
   // Parent-only RPC — a bound child hitting it gets PermissionDenied, and
@@ -277,19 +282,6 @@ export async function loadFamilyData() {
   if (isParent()) {
     const invResp = await call("ListInvitations", { familyId: state.familyId });
     state.invitations = invResp.invitations || [];
-  }
-
-  // The History tab's today/yesterday/this-week groups are cheap (at most a
-  // week of occurrences) and stay fresh via the same auto-refresh as
-  // everything else; the paginated "later" bucket and search results are
-  // loaded separately, on demand, only while that tab is actually open.
-  if (isParent()) {
-    const histResp = await call("ListTaskOccurrences", {
-      familyId: state.familyId,
-      startDate: mondayOfWeekStr(),
-      endDate: todayStr(),
-    });
-    state.historyRecent = histResp.occurrences || [];
   }
 
   // Balance's per-child month-by-month earnings. Parent-only, like History

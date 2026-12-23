@@ -1,5 +1,5 @@
-// The weekly summary at the top of History (parents): what each child did and
-// earned, one week at a time.
+// The weekly summary: what a child did and earned, one week at a time. Every
+// child's at the top of History (parents), and a child's own on their page.
 
 import { call } from "./api.js";
 import { isTicked, state } from "./state.js";
@@ -34,7 +34,7 @@ function occurrencesOfWeek(monday) {
       .then((resp) => (week.occurrences = resp.occurrences || []))
       .catch((e) => (state.error = e.message || String(e)))
       .finally(() => {
-        if (state.tab === "history") rerenderPreservingFocus();
+        if (document.querySelector(".week-card")) rerenderPreservingFocus();
       });
   }
   return week.occurrences;
@@ -68,7 +68,9 @@ function dayStatus(mustDos, date) {
 }
 const DAY_ICONS = { done: "check", part: "remove", missed: "close", open: "", none: "" };
 
-function renderChildWeek(summary, monday, occurrences) {
+// own: on the child's own page, which already says who it is and what they
+// are owed.
+function renderChildWeek(summary, monday, occurrences, own) {
   const child = summary.child;
   const mine = occurrences.filter((o) => o.childId === child.id && (isTicked(o) || !o.closed));
   const mustDos = mine.filter((o) => !isOptionalTask(o));
@@ -88,7 +90,7 @@ function renderChildWeek(summary, monday, occurrences) {
   if (adjusted.cents) facts.push(`${escapeHtml(t(adjusted.cents > 0 ? "week.bonus" : "week.deduction"))} ${formatSignedAmount(adjusted)}`);
   if (paidOut.cents) facts.push(`${escapeHtml(t("week.paidOut"))} ${formatAmount(paidOut)}`);
   // What's owed is a figure for now, so only this week's page has it.
-  if (weeksBack === 0) facts.push(`${escapeHtml(t("week.owed"))} ${formatAmount(summary.balance)}`);
+  if (weeksBack === 0 && !own) facts.push(`${escapeHtml(t("week.owed"))} ${formatAmount(summary.balance)}`);
 
   const days = DOW().map((d, i) => {
     const date = shiftDateStr(monday, i);
@@ -102,9 +104,9 @@ function renderChildWeek(summary, monday, occurrences) {
   return el(`
     <div class="week-child">
       <div class="week-child-head">
-        ${avatarHtml(child)}
+        ${own ? "" : avatarHtml(child)}
         <div class="task-row-text">
-          <div class="task-title">${escapeHtml(child.name)}</div>
+          ${own ? "" : `<div class="task-title">${escapeHtml(child.name)}</div>`}
           <div class="task-meta">${facts.map((f) => `<span>${f}</span>`).join(" · ")}</div>
         </div>
         <div class="week-earned"><strong>${formatAmount(sum(mine.filter((o) => o.completedAt)))}</strong><div class="task-meta">${escapeHtml(t("week.earned"))}</div></div>
@@ -114,8 +116,10 @@ function renderChildWeek(summary, monday, occurrences) {
   `);
 }
 
-export function renderWeekCard() {
-  if (!state.summaries.length) return null;
+// Every child's week, or with childId just that child's, for their own page.
+export function renderWeekCard(childId) {
+  const summaries = childId ? state.summaries.filter((s) => s.child.id === childId) : state.summaries;
+  if (!summaries.length) return null;
   const monday = shiftDateStr(mondayOfWeekStr(), -7 * weeksBack);
   const number = t("week.number", { n: isoWeekNumber(monday) });
   const heading = weeksBack === 0 ? t("week.this") : weeksBack === 1 ? t("week.last") : number;
@@ -144,6 +148,6 @@ export function renderWeekCard() {
 
   const occurrences = occurrencesOfWeek(monday);
   if (!occurrences) card.appendChild(el(`<p class="empty">${escapeHtml(t("history.loading"))}</p>`));
-  else state.summaries.forEach((s) => card.appendChild(renderChildWeek(s, monday, occurrences)));
+  else summaries.forEach((s) => card.appendChild(renderChildWeek(s, monday, occurrences, !!childId)));
   return card;
 }
