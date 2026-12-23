@@ -110,7 +110,78 @@ export async function withError(fn) {
   render();
 }
 
+// ---- ticks on their way to the server ----------------------------------
+//
+// Ticking a chore off shows at once instead of after two round trips. Until
+// the server has confirmed it, any load that finishes in between (the
+// auto-refresh, or the reload after another tick) may carry an answer from
+// before the tick, so each load is followed by applyPendingTicks(), which
+// puts the unconfirmed ones back on top. Otherwise ticking three chores
+// quickly would make them flicker back.
+
+const pendingTicks = new Map(); // tickKey -> { done, sent }
+const tickKey = (o) => `${o.taskId}|${o.childId}|${o.dueDate}`;
+
+// Sets one occurrence of today's done or not, and moves its amount in or out
+// of the child's figures shown next to it. completedAt only needs to be
+// truthy here; the reload that follows brings the real timestamp.
+function setDoneLocally(key, done) {
+  const occ = state.occurrences.find((o) => tickKey(o) === key);
+  if (!occ || !!occ.completedAt === done) return;
+  occ.completedAt = done ? new Date().toISOString() : undefined;
+  const summary = state.summaries.find((s) => s.child.id === occ.childId);
+  if (!summary) return;
+  const cents = Number((occ.amount && occ.amount.cents) || 0) * (done ? 1 : -1);
+  for (const field of ["earnedToday", "earnedThisWeek", "balance"]) {
+    summary[field] = { cents: Number((summary[field] && summary[field].cents) || 0) + cents };
+  }
+}
+
+export function applyPendingTicks() {
+  for (const [key, tick] of pendingTicks) setDoneLocally(key, tick.done);
+}
+
+export function tickOccurrence(occ, done) {
+  const key = tickKey(occ);
+  const previous = pendingTicks.get(key);
+  const tick = { done };
+  // A tick and an untick of the same chore must reach the server in the
+  // order they were tapped, so the second waits for the first.
+  tick.sent = (previous ? previous.sent.catch(() => {}) : Promise.resolve()).then(() =>
+    call(done ? "CompleteTask" : "UncompleteTask", { taskId: occ.taskId, childId: occ.childId, dueDate: occ.dueDate })
+  );
+  pendingTicks.set(key, tick);
+  setDoneLocally(key, done);
+  render();
+  return withError(async () => {
+    const forget = () => {
+      if (pendingTicks.get(key) === tick) pendingTicks.delete(key);
+    };
+    try {
+      await tick.sent;
+    } catch (e) {
+      // A newer tap on the same chore owns what's shown now.
+      if (pendingTicks.get(key) === tick) setDoneLocally(key, !done);
+      forget();
+      throw e;
+    }
+    // Forgotten only after a load that started once the server had it: see
+    // above for what an older load would otherwise show.
+    try {
+      await loadFamilyData();
+    } finally {
+      forget();
+    }
+  });
+}
+
 // ---- data loading ------------------------------------------------------
+
+// The day the occurrences on screen were loaded for; see dayRolloverTick().
+let loadedDay = "";
+export function markDayLoaded(day) {
+  loadedDay = day;
+}
 
 export async function loadAuth() {
   const res = await fetch("/auth/me");
@@ -138,7 +209,8 @@ export async function loadFamilyData() {
   ]);
   state.users = usersResp.users || [];
   state.tasks = tasksResp.tasks || [];
-  state.summaries = summariesResp.summaries || [];
+  // The new summaries go in together with the occurrences below: they count
+  // the same ticks, and applyPendingTicks() corrects the two as a pair.
   state.payouts = payoutsResp.payouts || [];
   setFamilyTimeZone(summariesResp.timeZone);
 
@@ -147,14 +219,16 @@ export async function loadFamilyData() {
   }
   if (!summariesResp.timeZone && isParent()) await adoptDeviceTimeZone();
 
-  const start = todayStr();
-  const end = todayStr();
+  const day = todayStr();
   const occResp = await call("ListTaskOccurrences", {
     familyId: state.familyId,
-    startDate: start,
-    endDate: end,
+    startDate: day,
+    endDate: day,
   });
+  state.summaries = summariesResp.summaries || [];
   state.occurrences = occResp.occurrences || [];
+  applyPendingTicks();
+  markDayLoaded(day);
 
   // Parent-only RPC — a bound child hitting it gets PermissionDenied, and
   // invitations aren't shown anywhere in the child view anyway.
@@ -245,11 +319,27 @@ async function autoRefreshTick() {
 }
 
 setInterval(autoRefreshTick, AUTO_REFRESH_MS);
+
+// Load the new day's chores as it begins, rather than leaving yesterday's
+// list up (and tappable) until the next refresh. A check on the clock every
+// half minute, not one timer set for midnight: a sleeping phone or tablet
+// suspends timers, and the family's midnight isn't necessarily the
+// device's. One attempt per day; if it fails, the ordinary refresh retries.
+const DAY_CHECK_MS = 30 * 1000;
+let rolloverTriedFor = "";
+async function dayRolloverTick() {
+  const today = todayStr();
+  if (!loadedDay || today === loadedDay || today === rolloverTriedFor) return;
+  if (document.hidden || isEditingSomething()) return;
+  rolloverTriedFor = today;
+  await withError(loadFamilyData);
+}
+setInterval(dayRolloverTick, DAY_CHECK_MS);
 // Also catch up immediately when the tab regains focus after being hidden
 // long enough that a tick would otherwise have fired while backgrounded
 // (browsers throttle/suspend timers in hidden tabs).
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && Date.now() - lastAutoRefreshAt >= AUTO_REFRESH_MS) {
-    autoRefreshTick();
-  }
+  if (document.hidden) return;
+  if (Date.now() - lastAutoRefreshAt >= AUTO_REFRESH_MS) autoRefreshTick();
+  else dayRolloverTick();
 });

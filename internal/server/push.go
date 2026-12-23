@@ -166,7 +166,7 @@ func (s *Server) actingUserID(ctx context.Context, familyID string) string {
 // notifyTaskCompleted pushes a "task completed" notification to every other
 // device in the family that has subscribed, best-effort: a delivery failure
 // here never affects the CompleteTask response, since by the time this runs
-// the completion is already recorded. Intended to be called via `go`, so it
+// the completion is already recorded. Runs on s.background, so it
 // takes plain values rather than a request-scoped context (which would be
 // canceled the moment the handler returns).
 func (s *Server) notifyTaskCompleted(familyID, excludeUserID, childName, taskTitle string, amountCents int64) {

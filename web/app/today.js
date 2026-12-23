@@ -1,8 +1,7 @@
 // The Today tab (parents, and the kiosk, which shows the same view) and a
 // child's own checklist — both built from renderOccurrenceRow().
 
-import { call } from "./api.js";
-import { loadFamilyData, state, withError } from "./state.js";
+import { state, tickOccurrence } from "./state.js";
 import { avatarHtml, el, escapeHtml, formatAmount, groupOccurrencesByClassification, isOptionalTask, taskIconHtml } from "./helpers.js";
 import { render, renderSwitcherChip } from "./shell.js";
 import { setDashboardSelectedChildId } from "./dashboard.js";
@@ -17,7 +16,7 @@ import { setDashboardSelectedChildId } from "./dashboard.js";
 // The description sits on its own line, clamped to two lines so a long one
 // can't take over a card; tapping the text shows all of it. A done row is
 // dimmed and struck through so what's left stands out at a glance.
-function renderOccurrenceRow(occ, childId) {
+function renderOccurrenceRow(occ) {
   const done = !!occ.completedAt;
   const row = el(`
     <div class="row occurrence-row${done ? " done" : ""}">
@@ -36,13 +35,7 @@ function renderOccurrenceRow(occ, childId) {
   if (desc) {
     row.querySelector(".task-row-text").addEventListener("click", () => desc.classList.toggle("expanded"));
   }
-  row.querySelector("button").addEventListener("click", () =>
-    withError(async () => {
-      const req = { taskId: occ.taskId, childId, dueDate: occ.dueDate };
-      await call(done ? "UncompleteTask" : "CompleteTask", req);
-      await loadFamilyData();
-    })
-  );
+  row.querySelector("button").addEventListener("click", () => tickOccurrence(occ, !done));
   return row;
 }
 
@@ -63,14 +56,14 @@ function allDoneBanner(occurrences) {
 // child actually has to get done reads apart from what's optional extra —
 // previously the two were one undifferentiated list and the distinction only
 // existed as a pill in the parent's task editor.
-function appendOccurrenceSections(container, occurrences, childId) {
+function appendOccurrenceSections(container, occurrences) {
   const banner = allDoneBanner(occurrences);
   if (banner) container.appendChild(banner);
   groupOccurrencesByClassification(occurrences).forEach((group) => {
     container.appendChild(
       el(`<div class="section-label occurrence-group">${escapeHtml(group.label)}</div>`)
     );
-    group.items.forEach((occ) => container.appendChild(renderOccurrenceRow(occ, childId)));
+    group.items.forEach((occ) => container.appendChild(renderOccurrenceRow(occ)));
   });
 }
 
@@ -118,7 +111,7 @@ export function renderChildCard(s, opts) {
   if (!todays.length) {
     card.appendChild(el(`<p class="empty">${escapeHtml(t("childTasks.empty"))}</p>`));
   } else {
-    appendOccurrenceSections(card, todays, s.child.id);
+    appendOccurrenceSections(card, todays);
   }
 
   card.appendChild(el(`
@@ -178,6 +171,6 @@ function renderChildOccurrences() {
     card.appendChild(el(`<p class="empty">${escapeHtml(t("childTasks.empty"))}</p>`));
     return card;
   }
-  appendOccurrenceSections(card, mine, state.userId);
+  appendOccurrenceSections(card, mine);
   return card;
 }

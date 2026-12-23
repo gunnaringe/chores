@@ -254,11 +254,20 @@ The page auto-refreshes every 5 minutes (so a completion made from another
 device or family member's session shows up without a manual reload),
 pausing automatically while a form on the page has focus so it never wipes
 out something you're mid-typing. This isn't configurable — there's no real
-downside to it, so it's just always on. Web Push notifications (see below),
-renaming the family, and — for a parent — managing family members and
-invitations (see Family membership below), all live on the Settings page,
-since none of them are things you look at often enough to deserve their
-own always-visible tab.
+downside to it, so it's just always on. When the family's day changes, the
+page and the kiosk load the new day's chores within half a minute instead of
+waiting for the next refresh.
+
+A tick shows at once, along with the child's earned-today and balance, and
+is sent in the background. If the server refuses it or can't be reached, the
+tick is taken back and the reason shown. Errors are in the app's language:
+the server answers in English, and `web/app/api.js` translates the ones
+people can run into.
+
+Web Push notifications (see below), renaming the family, and — for a parent —
+managing family members and invitations (see Family membership below), all
+live on the Settings page, since none of them are things you look at often
+enough to deserve their own always-visible tab.
 
 ### The welcome page
 
@@ -752,6 +761,25 @@ the address bar. `web/sw.js` also handles incoming Web Push events (see
 Push notifications above) and focuses or opens the app when a notification
 is tapped.
 
+### Backups
+
+The backup is Fly's own daily snapshot of the volume, kept for 60 days
+(`fly volumes update <volume-id> --snapshot-retention 60`; Fly's default is
+5). A snapshot can be up to a day old, so that is the most a restore can
+lose. The privacy policy states the 60 days, because deleted data lives on in
+the snapshots until they expire: change one and change the other.
+
+To restore, or just to look inside an old copy, create a new volume from a
+snapshot. It leaves the live one alone:
+
+```bash
+fly volumes snapshots list <volume-id>
+```
+
+```bash
+fly volumes create chores_data --snapshot-id <snapshot-id> --region arn --app <app>
+```
+
 ## Deploying a schema change
 
 The app migrates its own database on startup (`internal/db`), so a deploy
@@ -840,7 +868,7 @@ the same checks plus the unit tests without prek.
 `scripts/e2e.sh` (or `make e2e`) builds the app and devauth, starts them on
 their own ports (:8081, :9998) with a throwaway database, and runs
 `e2e/smoke.js` in Chromium: welcome and privacy pages, log in, tick a
-chore off on Today, check it survives a reload and shows in the balance,
+chore off on Today, check it shows at once, survives a reload and shows in the balance,
 then untick it from the kiosk dashboard. Any console error fails the run,
 which is what catches a script the Content-Security-Policy blocks.
 

@@ -2,7 +2,7 @@
 // settings, and its auto-refresh.
 
 import { call } from "./api.js";
-import { AUTO_REFRESH_MS, state, withError } from "./state.js";
+import { applyPendingTicks, AUTO_REFRESH_MS, markDayLoaded, state, withError } from "./state.js";
 import { el, escapeHtml, setFamilyTimeZone, todayStr } from "./helpers.js";
 import { render, renderLangSwitcher, renderThemeSwitcher } from "./shell.js";
 import { renderChildCard, renderTodayTab } from "./today.js";
@@ -26,9 +26,12 @@ export async function loadDashboardData() {
   // which decides which day "today" is for the occurrences.
   const summariesResp = await call("ListChildSummaries", {});
   setFamilyTimeZone(summariesResp.timeZone);
-  const occResp = await call("ListTaskOccurrences", { startDate: todayStr(), endDate: todayStr() });
+  const day = todayStr();
+  const occResp = await call("ListTaskOccurrences", { startDate: day, endDate: day });
   state.summaries = summariesResp.summaries || [];
   state.occurrences = occResp.occurrences || [];
+  applyPendingTicks();
+  markDayLoaded(day);
 }
 
 let dashboardAutoRefreshStarted = false;

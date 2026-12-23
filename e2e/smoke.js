@@ -51,8 +51,20 @@ const row = (page) => page.locator(".occurrence-row", { hasText: TASK }).first()
   const s = await open({ storageState: await welcome.storageState() });
   await s.login();
   check(await row(s.page).isVisible(), "Today lists the chore");
+  // The server's answer is held back, so the tick can only be showing because
+  // the page didn't wait for it.
+  let answer;
+  const held = new Promise((resolve) => (answer = resolve));
+  await s.page.route("**/CompleteTask", async (route) => {
+    await held;
+    await route.continue();
+  });
   await row(s.page).locator(".checkbtn").click();
-  await s.page.waitForSelector(".occurrence-row.done", { timeout: 5000 }).catch(() => {});
+  check(await row(s.page).evaluate((el) => el.classList.contains("done")), "a tick shows before the server answers");
+  const saved = s.page.waitForResponse("**/CompleteTask");
+  answer();
+  await saved;
+  await s.page.waitForLoadState("networkidle");
   check(await row(s.page).evaluate((el) => el.classList.contains("done")), "tapping the tick marks it done");
   await s.page.reload({ waitUntil: "networkidle" });
   check(await row(s.page).evaluate((el) => el.classList.contains("done")), "done survives a reload");
