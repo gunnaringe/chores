@@ -23,4 +23,4 @@ jobs:
           github_token: ${{ github.token }}
       # Node ships preinstalled on ubuntu-latest, so the node-check hook
       # needs nothing extra set up here.
-      - uses: j178/prek-action@v3.1.0
+      - uses: j178/prek-action@v3.1.2
