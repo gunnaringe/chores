@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,6 +33,10 @@ type Server struct {
 	// pushClient delivers Web Push messages; see pushsafety.go for why it
 	// is not http.DefaultClient.
 	pushClient *http.Client
+
+	// background counts the notifications still being sent after their RPC
+	// has returned. Tests wait for it before closing the database.
+	background sync.WaitGroup
 }
 
 // New builds the service on a write connection and a read pool. reader may

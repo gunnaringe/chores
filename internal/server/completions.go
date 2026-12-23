@@ -100,7 +100,12 @@ func (s *Server) CompleteTask(ctx context.Context, req *connect.Request[v1.Compl
 	// (a double tap, a retry) changes no row, and used to notify the family
 	// again each time.
 	if n, _ := res.RowsAffected(); n > 0 {
-		go s.notifyTaskCompleted(task.FamilyId, s.actingUserID(ctx, task.FamilyId), childName, task.GetTitle(), occurrence.GetAmount().GetCents())
+		// Resolved here, not in the goroutine: it reads the request's
+		// context, which is canceled once the handler returns.
+		actingUserID := s.actingUserID(ctx, task.FamilyId)
+		s.background.Go(func() {
+			s.notifyTaskCompleted(task.FamilyId, actingUserID, childName, task.GetTitle(), occurrence.GetAmount().GetCents())
+		})
 	}
 
 	return connect.NewResponse(&v1.CompleteTaskResponse{Occurrence: occurrence}), nil

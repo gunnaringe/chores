@@ -55,7 +55,12 @@ func newTestServer(t *testing.T) *Server {
 		t.Fatalf("open reader: %v", err)
 	}
 	t.Cleanup(func() { reader.Close() })
-	return New(conn, reader)
+	s := New(conn, reader)
+	// Registered last so it runs first: a notification still querying would
+	// otherwise reopen the database file while t.TempDir is deleting it,
+	// and fail a test whose assertions all passed.
+	t.Cleanup(s.background.Wait)
+	return s
 }
 
 func withIdentity(sub string) context.Context {
