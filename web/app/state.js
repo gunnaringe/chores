@@ -19,6 +19,7 @@ export const state = {
   summaries: [],
   payouts: [],
   catchUp: [], // yesterday's chores still open, or ticked off today; see setLoadedOccurrences()
+  awaiting: [], // ticks waiting for a parent's approval, any day; loaded for parents only
   adjustments: [], // bonuses (positive) and deductions (negative); a child gets only their own
   error: null,
   auth: null,
@@ -121,21 +122,43 @@ export async function withError(fn) {
 // puts the unconfirmed ones back on top. Otherwise ticking three chores
 // quickly would make them flicker back.
 
-const pendingTicks = new Map(); // tickKey -> { done, sent }
+const pendingTicks = new Map(); // tickKey -> { status, sent }
 const tickKey = (o) => `${o.taskId}|${o.childId}|${o.dueDate}`;
 
-// Sets one occurrence of today's or yesterday's done or not, and moves its
-// amount in or out of the child's figures shown next to it. Those go by the
-// day a chore was due, so one from yesterday is never "earned today", and on
-// a Monday not "this week" either. completedAt only needs to be
-// truthy here; the reload that follows brings the real timestamp.
-function setDoneLocally(key, done) {
-  const occ = [...state.occurrences, ...state.catchUp].find((o) => tickKey(o) === key);
-  if (!occ || !!occ.completedAt === done) return;
-  occ.completedAt = done ? new Date().toISOString() : undefined;
+// Whether a chore was ticked: done, or waiting for a parent's approval,
+// which is as far as the child can take it.
+export const isTicked = (o) => !!(o.completedAt || o.claimedAt);
+const tickStatus = (o) => (o.completedAt ? "done" : o.claimedAt ? "waiting" : "todo");
+
+// Whether the server treats this device's ticks as a parent's. That goes by
+// the login, not by state.userId: a parent viewing the app as a child still
+// completes chores outright.
+function ticksAsParent() {
+  if (state.dashboardMode) return false;
+  const own = state.membership && state.membership.memberships && state.membership.memberships.find((m) => m.family.id === state.familyId);
+  return !!own && own.user.role === "USER_ROLE_PARENT";
+}
+
+// Sets one occurrence to a status, and moves its amount in or out of the
+// child's figures when it becomes or stops being done. Those go by the day a
+// chore was due, so one from yesterday is never "earned today", and on a
+// Monday not "this week" either. The timestamps only need to be truthy here;
+// the reload that follows brings the real ones. The same occurrence can be in
+// more than one list.
+function setStatusLocally(key, status) {
+  const copies = [...state.occurrences, ...state.catchUp, ...state.awaiting].filter((o) => tickKey(o) === key);
+  if (!copies.length) return;
+  const occ = copies[0];
+  const paid = (status === "done" ? 1 : 0) - (occ.completedAt ? 1 : 0);
+  const now = new Date().toISOString();
+  for (const o of copies) {
+    if (tickStatus(o) === status) continue;
+    o.completedAt = status === "done" ? now : undefined;
+    o.claimedAt = status === "waiting" ? now : undefined;
+  }
   const summary = state.summaries.find((s) => s.child.id === occ.childId);
-  if (!summary) return;
-  const cents = Number((occ.amount && occ.amount.cents) || 0) * (done ? 1 : -1);
+  if (!paid || !summary) return;
+  const cents = Number((occ.amount && occ.amount.cents) || 0) * paid;
   const fields = ["balance"];
   if (occ.dueDate === loadedDay) fields.push("earnedToday");
   if (occ.dueDate >= mondayOfWeekStr()) fields.push("earnedThisWeek");
@@ -145,20 +168,22 @@ function setDoneLocally(key, done) {
 }
 
 function applyPendingTicks() {
-  for (const [key, tick] of pendingTicks) setDoneLocally(key, tick.done);
+  for (const [key, tick] of pendingTicks) setStatusLocally(key, tick.status);
 }
 
 export function tickOccurrence(occ, done) {
   const key = tickKey(occ);
+  const before = tickStatus(occ);
+  const status = !done ? "todo" : occ.needsApproval && !ticksAsParent() ? "waiting" : "done";
   const previous = pendingTicks.get(key);
-  const tick = { done };
+  const tick = { status };
   // A tick and an untick of the same chore must reach the server in the
   // order they were tapped, so the second waits for the first.
   tick.sent = (previous ? previous.sent.catch(() => {}) : Promise.resolve()).then(() =>
     call(done ? "CompleteTask" : "UncompleteTask", { taskId: occ.taskId, childId: occ.childId, dueDate: occ.dueDate })
   );
   pendingTicks.set(key, tick);
-  setDoneLocally(key, done);
+  setStatusLocally(key, status);
   render();
   return withError(async () => {
     const forget = () => {
@@ -168,7 +193,7 @@ export function tickOccurrence(occ, done) {
       await tick.sent;
     } catch (e) {
       // A newer tap on the same chore owns what's shown now.
-      if (pendingTicks.get(key) === tick) setDoneLocally(key, !done);
+      if (pendingTicks.get(key) === tick) setStatusLocally(key, before);
       forget();
       throw e;
     }
@@ -239,12 +264,12 @@ export async function loadFamilyData() {
   if (!summariesResp.timeZone && isParent()) await adoptDeviceTimeZone();
 
   const day = todayStr();
-  const occResp = await call("ListTaskOccurrences", {
-    familyId: state.familyId,
-    startDate: dayBeforeStr(day),
-    endDate: day,
-  });
+  const [occResp, awaitingResp] = await Promise.all([
+    call("ListTaskOccurrences", { familyId: state.familyId, startDate: dayBeforeStr(day), endDate: day }),
+    isParent() ? call("ListTaskOccurrences", { familyId: state.familyId, awaitingApproval: true }) : {},
+  ]);
   state.summaries = summariesResp.summaries || [];
+  state.awaiting = awaitingResp.occurrences || [];
   setLoadedOccurrences(day, occResp.occurrences || []);
 
   // Parent-only RPC — a bound child hitting it gets PermissionDenied, and

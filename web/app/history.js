@@ -116,6 +116,7 @@ async function toggleOccurrenceCompletion(occ) {
     // task's current price.
     const resp = await call("CompleteTask", { taskId: occ.taskId, childId: occ.childId, dueDate: occ.dueDate });
     occ.completedAt = resp.occurrence ? resp.occurrence.completedAt : null;
+    occ.claimedAt = null;
     if (resp.occurrence) occ.amount = resp.occurrence.amount;
   }
   // Reloads historyRecent along with everything else the change affects —
@@ -131,7 +132,7 @@ function renderHistoryRow(occ) {
   const actionIcon = occ.completedAt ? "close" : "check";
   const actionLabel = occ.completedAt ? t("history.markIncomplete") : t("history.markComplete");
   const confirmLabel = occ.completedAt ? t("history.confirmMarkIncomplete") : t("history.confirmMarkComplete");
-  const badge = occ.completedAt ? "" : ` · <span class="pill notcompleted">${escapeHtml(t("history.notCompletedBadge"))}</span>`;
+  const badge = occ.completedAt ? "" : ` · <span class="pill notcompleted">${escapeHtml(occ.claimedAt ? t("today.waiting") : t("history.notCompletedBadge"))}</span>`;
   // The amount rides in the meta line rather than as a separate right-hand
   // column: on a phone, name + date + money + button competing for one row
   // just wrapped the button onto a line of its own.
@@ -222,7 +223,7 @@ export function renderHistoryTab() {
   // (see loadFamilyData/loadHistoryLater/loadHistorySearch); this just
   // controls which of them get rendered, so toggling the checkbox never
   // needs a fresh network round trip.
-  const visible = (occs) => (state.historyShowIncomplete ? occs : occs.filter((o) => o.completedAt));
+  const visible = (occs) => (state.historyShowIncomplete ? occs : occs.filter((o) => o.completedAt || o.claimedAt));
 
   if (state.historySearchResults !== null) {
     const results = renderHistoryGroup(t("history.searchResultsHeading"), visible(state.historySearchResults));

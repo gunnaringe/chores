@@ -197,6 +197,21 @@ func migrate(db *sql.DB) error {
 		}
 	}
 
+	if !taskCols["needs_approval"] {
+		if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN needs_approval INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("add tasks.needs_approval: %w", err)
+		}
+	}
+	occurrenceCols, err := columnSet(db, "task_occurrences")
+	if err != nil {
+		return err
+	}
+	if !occurrenceCols["claimed_at"] {
+		if _, err := db.Exec(`ALTER TABLE task_occurrences ADD COLUMN claimed_at TEXT`); err != nil {
+			return fmt.Errorf("add task_occurrences.claimed_at: %w", err)
+		}
+	}
+
 	if err := migrateCompletionsToOccurrences(db); err != nil {
 		return fmt.Errorf("migrate task_completions to task_occurrences: %w", err)
 	}

@@ -83,7 +83,9 @@ CREATE TABLE IF NOT EXISTS tasks (
     derived_from TEXT NOT NULL DEFAULT '',
     -- YYYY-MM-DD, '' = always. The first date the chore was a must-do; one
     -- missed before that doesn't break a streak.
-    mandatory_from TEXT NOT NULL DEFAULT ''
+    mandatory_from TEXT NOT NULL DEFAULT '',
+    -- A tick by anyone but a parent sets claimed_at, not completed_at.
+    needs_approval INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_family ON tasks(family_id);
 
@@ -124,6 +126,10 @@ CREATE TABLE IF NOT EXISTS task_occurrences (
     -- query MUST filter on this being non-NULL, or amounts for chores
     -- nobody did inflate the balance.
     completed_at TEXT,
+    -- When a child or the kiosk ticked off a chore that needs approval.
+    -- Cleared when a parent approves (completed_at is set) or declines.
+    -- Apart from completed_at so no earnings query can count one.
+    claimed_at TEXT,
     UNIQUE (task_id, child_id, due_date)
 );
 CREATE INDEX IF NOT EXISTS idx_occurrences_child ON task_occurrences(child_id);

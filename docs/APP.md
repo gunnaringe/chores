@@ -32,6 +32,7 @@ self-hosting it removed the one place visitors' IP addresses went to Google.
   - [The parent view](#the-parent-view)
   - [The child view](#the-child-view)
   - [Catching up on yesterday](#catching-up-on-yesterday)
+  - [Parent approval](#parent-approval)
   - [Streaks](#streaks)
   - [Balance, payouts, bonuses and deductions](#balance-payouts-bonuses-and-deductions)
   - [Savings goals](#savings-goals)
@@ -214,6 +215,27 @@ count toward the balance, and toward the week they were due in, but not as
 earned today. One ticked off late stays in the list until midnight so a wrong
 tap can be undone. A chore whose task was deleted, or moved to another child,
 since yesterday isn't offered (`TaskOccurrence.closed`).
+
+### Parent approval
+
+A chore can be set to need a parent's approval (`Task.needs_approval`, off by
+default), for the ones that are easy to tick without doing. When a child's
+login or the kiosk ticks it off, it waits: it shows as "Waiting for approval"
+and adds nothing to any earnings or the balance. Parents get a notification,
+and a card at the top of Today lists every tick that waits, from any day, with
+**Approve** and **Not done**. Approving pays the amount the chore was worth
+when it was ticked off and notifies the child; "Not done" just clears the
+tick. Tapping the amber button on a child's card, or completing it in
+History, approves it too.
+
+- A parent's own tick counts at once. So does one through a parent's API
+  key, which is how Home Assistant and the Kindle display usually connect.
+- For the all-done banner and streaks a waiting tick is as good as done: the
+  child did their part.
+- It can still be approved after the chore is deleted or moved to another
+  child. One nobody answers goes with the rest of the history after 62 days.
+- It is stored in `task_occurrences.claimed_at` with `completed_at` left
+  empty, so no earnings query can count it.
 
 ### Streaks
 
@@ -404,7 +426,8 @@ current browser via `PushManager` and registers that subscription with the
 server; completing a task then pushes a notification to every *other*
 subscribed device in the family (not the one that just completed it) with
 the child's name, the task title and the amount, written in the language
-that device uses the app in (see Language below). Ticking off something
+that device uses the app in (see Language below). A tick that needs approval
+notifies only the parents, and approving it only the child. Ticking off something
 already done (a double tap, a retry) sends nothing. A subscription the push service
 reports as gone (the browser unsubscribed, or it expired) is cleaned up
 automatically on the next send attempt.

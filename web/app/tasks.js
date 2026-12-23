@@ -329,6 +329,12 @@ function renderTaskForm(existingTask, cloneSource) {
         </div>
       </div>
       <div class="field">
+        <label class="switch-row perm-row">
+          <span>${escapeHtml(t("addTask.approval"))}<span class="hint">${escapeHtml(t("addTask.approvalHint"))}</span></span>
+          <input type="checkbox" id="task-needs-approval" ${prefill && prefill.needsApproval ? "checked" : ""} />
+        </label>
+      </div>
+      <div class="field">
         <label>${escapeHtml(t("addTask.repeatLabel"))}</label>
         <div class="segmented repeat-mode-toggle">
           <button type="button" data-repeat-mode="ONCE">${escapeHtml(t("addTask.repeatOnce"))}</button>
@@ -552,6 +558,7 @@ function renderTaskForm(existingTask, cloneSource) {
 
       const classification = `TASK_CLASSIFICATION_${selectedClassification}`;
       const price = { cents: Math.round(priceKr * 100) };
+      const needsApproval = form.querySelector("#task-needs-approval").checked;
       if (isEdit) {
         await call("UpdateTask", {
           taskId: existingTask.id,
@@ -563,6 +570,7 @@ function renderTaskForm(existingTask, cloneSource) {
           childIds,
           active: existingTask.active !== false,
           classification,
+          needsApproval,
         });
       } else {
         await call("CreateTask", {
@@ -574,6 +582,7 @@ function renderTaskForm(existingTask, cloneSource) {
           schedule,
           childIds,
           classification,
+          needsApproval,
         });
       }
       closeTaskSheet();

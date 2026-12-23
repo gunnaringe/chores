@@ -815,7 +815,10 @@ type Task struct {
 	// this date, is excluded from ListTasks, and can't be edited or
 	// completed. Nothing currently returns a deleted task, so this is unset
 	// on every Task the API hands out today.
-	DeletedAt     *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=deleted_at,json=deletedAt,proto3" json:"deleted_at,omitempty"`
+	DeletedAt *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=deleted_at,json=deletedAt,proto3" json:"deleted_at,omitempty"`
+	// A tick by anyone but a parent only claims the chore is done; it earns
+	// nothing until a parent completes it. See TaskOccurrence.claimed_at.
+	NeedsApproval bool `protobuf:"varint,19,opt,name=needs_approval,json=needsApproval,proto3" json:"needs_approval,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -934,6 +937,13 @@ func (x *Task) GetDeletedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Task) GetNeedsApproval() bool {
+	if x != nil {
+		return x.NeedsApproval
+	}
+	return false
+}
+
 // One instance of a task, for one child, on one calendar date — the single
 // unit the app actually deals in. Today lists them, History lists them,
 // earnings sum them, and the kiosk ticks them off.
@@ -990,8 +1000,15 @@ type TaskOccurrence struct {
 	// tasks of its own.
 	Classification TaskClassification `protobuf:"varint,12,opt,name=classification,proto3,enum=chores.v1.TaskClassification" json:"classification,omitempty"`
 	// Unset while the occurrence is due but not completed — the single
-	// source of truth for whether it's done.
+	// source of truth for whether it's done and earned.
 	CompletedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	// Set while a tick waits for a parent's approval, and never together with
+	// completed_at. A parent approves with CompleteTask and turns it down with
+	// UncompleteTask.
+	ClaimedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=claimed_at,json=claimedAt,proto3" json:"claimed_at,omitempty"`
+	// Read live from the task: whether a tick by anyone but a parent claims
+	// this rather than completing it.
+	NeedsApproval bool `protobuf:"varint,15,opt,name=needs_approval,json=needsApproval,proto3" json:"needs_approval,omitempty"`
 	// CompleteTask would refuse this occurrence whoever asks, because its
 	// task has since been deleted or is no longer assigned to this child. It
 	// is history, not something to offer a tick for.
@@ -1112,6 +1129,20 @@ func (x *TaskOccurrence) GetCompletedAt() *timestamppb.Timestamp {
 		return x.CompletedAt
 	}
 	return nil
+}
+
+func (x *TaskOccurrence) GetClaimedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ClaimedAt
+	}
+	return nil
+}
+
+func (x *TaskOccurrence) GetNeedsApproval() bool {
+	if x != nil {
+		return x.NeedsApproval
+	}
+	return false
 }
 
 func (x *TaskOccurrence) GetClosed() bool {
@@ -2752,7 +2783,9 @@ type CreateTaskRequest struct {
 	Price          *Money             `protobuf:"bytes,13,opt,name=price,proto3" json:"price,omitempty"`
 	// Required. Exactly one kind must be set, and populated consistently —
 	// see the per-kind field comments.
-	Schedule      *Schedule `protobuf:"bytes,14,opt,name=schedule,proto3" json:"schedule,omitempty"`
+	Schedule *Schedule `protobuf:"bytes,14,opt,name=schedule,proto3" json:"schedule,omitempty"`
+	// See Task.needs_approval.
+	NeedsApproval bool `protobuf:"varint,15,opt,name=needs_approval,json=needsApproval,proto3" json:"needs_approval,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2843,6 +2876,13 @@ func (x *CreateTaskRequest) GetSchedule() *Schedule {
 	return nil
 }
 
+func (x *CreateTaskRequest) GetNeedsApproval() bool {
+	if x != nil {
+		return x.NeedsApproval
+	}
+	return false
+}
+
 type CreateTaskResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Task          *Task                  `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
@@ -2901,8 +2941,11 @@ type UpdateTaskRequest struct {
 	Classification TaskClassification `protobuf:"varint,13,opt,name=classification,proto3,enum=chores.v1.TaskClassification" json:"classification,omitempty"`
 	Price          *Money             `protobuf:"bytes,14,opt,name=price,proto3" json:"price,omitempty"`
 	Schedule       *Schedule          `protobuf:"bytes,15,opt,name=schedule,proto3" json:"schedule,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// See Task.needs_approval. Unset leaves it unchanged, so a client from
+	// before it existed can't turn it off by editing something else.
+	NeedsApproval *bool `protobuf:"varint,16,opt,name=needs_approval,json=needsApproval,proto3,oneof" json:"needs_approval,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateTaskRequest) Reset() {
@@ -2996,6 +3039,13 @@ func (x *UpdateTaskRequest) GetSchedule() *Schedule {
 		return x.Schedule
 	}
 	return nil
+}
+
+func (x *UpdateTaskRequest) GetNeedsApproval() bool {
+	if x != nil && x.NeedsApproval != nil {
+		return *x.NeedsApproval
+	}
+	return false
 }
 
 type UpdateTaskResponse struct {
@@ -3235,10 +3285,12 @@ type ListTaskOccurrencesRequest struct {
 	Search string `protobuf:"bytes,5,opt,name=search,proto3" json:"search,omitempty"`
 	// Page size; when unset (<= 0), all matching occurrences are returned
 	// unpaginated. A max applies when set.
-	Limit         int32 `protobuf:"varint,6,opt,name=limit,proto3" json:"limit,omitempty"`
-	Offset        int32 `protobuf:"varint,7,opt,name=offset,proto3" json:"offset,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Limit  int32 `protobuf:"varint,6,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset int32 `protobuf:"varint,7,opt,name=offset,proto3" json:"offset,omitempty"`
+	// Only occurrences with claimed_at set.
+	AwaitingApproval bool `protobuf:"varint,8,opt,name=awaiting_approval,json=awaitingApproval,proto3" json:"awaiting_approval,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ListTaskOccurrencesRequest) Reset() {
@@ -3318,6 +3370,13 @@ func (x *ListTaskOccurrencesRequest) GetOffset() int32 {
 		return x.Offset
 	}
 	return 0
+}
+
+func (x *ListTaskOccurrencesRequest) GetAwaitingApproval() bool {
+	if x != nil {
+		return x.AwaitingApproval
+	}
+	return false
 }
 
 type ListTaskOccurrencesResponse struct {
@@ -3434,6 +3493,8 @@ func (x *CompleteTaskRequest) GetDueDate() string {
 	return ""
 }
 
+// The occurrence comes back with claimed_at instead of completed_at when the
+// task needs approval and the caller isn't a parent.
 type CompleteTaskResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Occurrence    *TaskOccurrence        `protobuf:"bytes,1,opt,name=occurrence,proto3" json:"occurrence,omitempty"`
@@ -6033,7 +6094,7 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x04once\x18\x01 \x01(\v2\x17.chores.v1.OnceScheduleH\x00R\x04once\x123\n" +
 	"\x06weekly\x18\x02 \x01(\v2\x19.chores.v1.WeeklyScheduleH\x00R\x06weekly\x12-\n" +
 	"\x04cron\x18\x03 \x01(\v2\x17.chores.v1.CronScheduleH\x00R\x04cronB\x06\n" +
-	"\x04kind\"\xff\x03\n" +
+	"\x04kind\"\xa6\x04\n" +
 	"\x04Task\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tfamily_id\x18\x02 \x01(\tR\bfamilyId\x12\x14\n" +
@@ -6049,7 +6110,8 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x05price\x18\x10 \x01(\v2\x10.chores.v1.MoneyR\x05price\x12/\n" +
 	"\bschedule\x18\x11 \x01(\v2\x13.chores.v1.ScheduleR\bschedule\x129\n" +
 	"\n" +
-	"deleted_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tdeletedAtJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0f\"\xd0\x03\n" +
+	"deleted_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tdeletedAt\x12%\n" +
+	"\x0eneeds_approval\x18\x13 \x01(\bR\rneedsApprovalJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0f\"\xb2\x04\n" +
 	"\x0eTaskOccurrence\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tfamily_id\x18\x02 \x01(\tR\bfamilyId\x12\x17\n" +
@@ -6064,7 +6126,10 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"child_name\x18\n" +
 	" \x01(\tR\tchildName\x12E\n" +
 	"\x0eclassification\x18\f \x01(\x0e2\x1d.chores.v1.TaskClassificationR\x0eclassification\x12=\n" +
-	"\fcompleted_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vcompletedAt\x12\x16\n" +
+	"\fcompleted_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vcompletedAt\x129\n" +
+	"\n" +
+	"claimed_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tclaimedAt\x12%\n" +
+	"\x0eneeds_approval\x18\x0f \x01(\bR\rneedsApproval\x12\x16\n" +
 	"\x06closed\x18\r \x01(\bR\x06closed\"\xf0\x01\n" +
 	"\x06Payout\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
@@ -6162,7 +6227,7 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x13LeaveFamilyResponse\"/\n" +
 	"\x12RemoveChildRequest\x12\x19\n" +
 	"\bchild_id\x18\x01 \x01(\tR\achildId\"\x15\n" +
-	"\x13RemoveChildResponse\"\xee\x02\n" +
+	"\x13RemoveChildResponse\"\x95\x03\n" +
 	"\x11CreateTaskRequest\x12\x1b\n" +
 	"\tfamily_id\x18\x01 \x01(\tR\bfamilyId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -6171,11 +6236,12 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x04icon\x18\a \x01(\v2\x0f.chores.v1.IconR\x04icon\x12E\n" +
 	"\x0eclassification\x18\f \x01(\x0e2\x1d.chores.v1.TaskClassificationR\x0eclassification\x12&\n" +
 	"\x05price\x18\r \x01(\v2\x10.chores.v1.MoneyR\x05price\x12/\n" +
-	"\bschedule\x18\x0e \x01(\v2\x13.chores.v1.ScheduleR\bscheduleJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\b\x10\tJ\x04\b\t\x10\n" +
+	"\bschedule\x18\x0e \x01(\v2\x13.chores.v1.ScheduleR\bschedule\x12%\n" +
+	"\x0eneeds_approval\x18\x0f \x01(\bR\rneedsApprovalJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\b\x10\tJ\x04\b\t\x10\n" +
 	"J\x04\b\n" +
 	"\x10\vJ\x04\b\v\x10\f\"9\n" +
 	"\x12CreateTaskResponse\x12#\n" +
-	"\x04task\x18\x01 \x01(\v2\x0f.chores.v1.TaskR\x04task\"\x82\x03\n" +
+	"\x04task\x18\x01 \x01(\v2\x0f.chores.v1.TaskR\x04task\"\xc1\x03\n" +
 	"\x11UpdateTaskRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -6185,7 +6251,9 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x04icon\x18\b \x01(\v2\x0f.chores.v1.IconR\x04icon\x12E\n" +
 	"\x0eclassification\x18\r \x01(\x0e2\x1d.chores.v1.TaskClassificationR\x0eclassification\x12&\n" +
 	"\x05price\x18\x0e \x01(\v2\x10.chores.v1.MoneyR\x05price\x12/\n" +
-	"\bschedule\x18\x0f \x01(\v2\x13.chores.v1.ScheduleR\bscheduleJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\t\x10\n" +
+	"\bschedule\x18\x0f \x01(\v2\x13.chores.v1.ScheduleR\bschedule\x12*\n" +
+	"\x0eneeds_approval\x18\x10 \x01(\bH\x00R\rneedsApproval\x88\x01\x01B\x11\n" +
+	"\x0f_needs_approvalJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\t\x10\n" +
 	"J\x04\b\n" +
 	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\r\"9\n" +
 	"\x12UpdateTaskResponse\x12#\n" +
@@ -6196,7 +6264,7 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x10ListTasksRequest\x12\x1b\n" +
 	"\tfamily_id\x18\x01 \x01(\tR\bfamilyId\":\n" +
 	"\x11ListTasksResponse\x12%\n" +
-	"\x05tasks\x18\x01 \x03(\v2\x0f.chores.v1.TaskR\x05tasks\"\xd4\x01\n" +
+	"\x05tasks\x18\x01 \x03(\v2\x0f.chores.v1.TaskR\x05tasks\"\x81\x02\n" +
 	"\x1aListTaskOccurrencesRequest\x12\x1b\n" +
 	"\tfamily_id\x18\x01 \x01(\tR\bfamilyId\x12\x1d\n" +
 	"\n" +
@@ -6205,7 +6273,8 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\bchild_id\x18\x04 \x01(\tR\achildId\x12\x16\n" +
 	"\x06search\x18\x05 \x01(\tR\x06search\x12\x14\n" +
 	"\x05limit\x18\x06 \x01(\x05R\x05limit\x12\x16\n" +
-	"\x06offset\x18\a \x01(\x05R\x06offset\"u\n" +
+	"\x06offset\x18\a \x01(\x05R\x06offset\x12+\n" +
+	"\x11awaiting_approval\x18\b \x01(\bR\x10awaitingApproval\"u\n" +
 	"\x1bListTaskOccurrencesResponse\x12;\n" +
 	"\voccurrences\x18\x01 \x03(\v2\x19.chores.v1.TaskOccurrenceR\voccurrences\x12\x19\n" +
 	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"d\n" +
@@ -6570,162 +6639,163 @@ var file_chores_v1_chores_proto_depIdxs = []int32{
 	4,   // 14: chores.v1.TaskOccurrence.amount:type_name -> chores.v1.Money
 	2,   // 15: chores.v1.TaskOccurrence.classification:type_name -> chores.v1.TaskClassification
 	106, // 16: chores.v1.TaskOccurrence.completed_at:type_name -> google.protobuf.Timestamp
-	106, // 17: chores.v1.Payout.created_at:type_name -> google.protobuf.Timestamp
-	4,   // 18: chores.v1.Payout.amount:type_name -> chores.v1.Money
-	4,   // 19: chores.v1.Adjustment.amount:type_name -> chores.v1.Money
-	106, // 20: chores.v1.Adjustment.created_at:type_name -> google.protobuf.Timestamp
-	4,   // 21: chores.v1.SavingsGoal.amount:type_name -> chores.v1.Money
-	7,   // 22: chores.v1.ChildSummary.child:type_name -> chores.v1.User
-	106, // 23: chores.v1.ChildSummary.last_payout_at:type_name -> google.protobuf.Timestamp
-	4,   // 24: chores.v1.ChildSummary.earned_last_7_days:type_name -> chores.v1.Money
-	4,   // 25: chores.v1.ChildSummary.balance:type_name -> chores.v1.Money
-	4,   // 26: chores.v1.ChildSummary.total_earned:type_name -> chores.v1.Money
-	4,   // 27: chores.v1.ChildSummary.total_paid_out:type_name -> chores.v1.Money
-	4,   // 28: chores.v1.ChildSummary.earned_today:type_name -> chores.v1.Money
-	4,   // 29: chores.v1.ChildSummary.earned_this_week:type_name -> chores.v1.Money
-	4,   // 30: chores.v1.ChildSummary.total_adjustments:type_name -> chores.v1.Money
-	16,  // 31: chores.v1.ChildSummary.goal:type_name -> chores.v1.SavingsGoal
-	18,  // 32: chores.v1.ChildSummary.streak:type_name -> chores.v1.Streak
-	4,   // 33: chores.v1.MonthlyEarning.earned:type_name -> chores.v1.Money
-	6,   // 34: chores.v1.CreateFamilyResponse.family:type_name -> chores.v1.Family
-	6,   // 35: chores.v1.ListFamiliesResponse.families:type_name -> chores.v1.Family
-	6,   // 36: chores.v1.UpdateFamilyResponse.family:type_name -> chores.v1.Family
-	0,   // 37: chores.v1.CreateUserRequest.role:type_name -> chores.v1.UserRole
-	7,   // 38: chores.v1.CreateUserResponse.user:type_name -> chores.v1.User
-	7,   // 39: chores.v1.ListUsersResponse.users:type_name -> chores.v1.User
-	7,   // 40: chores.v1.UpdateUserResponse.user:type_name -> chores.v1.User
-	5,   // 41: chores.v1.CreateTaskRequest.icon:type_name -> chores.v1.Icon
-	2,   // 42: chores.v1.CreateTaskRequest.classification:type_name -> chores.v1.TaskClassification
-	4,   // 43: chores.v1.CreateTaskRequest.price:type_name -> chores.v1.Money
-	11,  // 44: chores.v1.CreateTaskRequest.schedule:type_name -> chores.v1.Schedule
-	12,  // 45: chores.v1.CreateTaskResponse.task:type_name -> chores.v1.Task
-	5,   // 46: chores.v1.UpdateTaskRequest.icon:type_name -> chores.v1.Icon
-	2,   // 47: chores.v1.UpdateTaskRequest.classification:type_name -> chores.v1.TaskClassification
-	4,   // 48: chores.v1.UpdateTaskRequest.price:type_name -> chores.v1.Money
-	11,  // 49: chores.v1.UpdateTaskRequest.schedule:type_name -> chores.v1.Schedule
-	12,  // 50: chores.v1.UpdateTaskResponse.task:type_name -> chores.v1.Task
-	12,  // 51: chores.v1.ListTasksResponse.tasks:type_name -> chores.v1.Task
-	13,  // 52: chores.v1.ListTaskOccurrencesResponse.occurrences:type_name -> chores.v1.TaskOccurrence
-	13,  // 53: chores.v1.CompleteTaskResponse.occurrence:type_name -> chores.v1.TaskOccurrence
-	17,  // 54: chores.v1.GetChildSummaryResponse.summary:type_name -> chores.v1.ChildSummary
-	17,  // 55: chores.v1.ListChildSummariesResponse.summaries:type_name -> chores.v1.ChildSummary
-	19,  // 56: chores.v1.ListMonthlyEarningsResponse.months:type_name -> chores.v1.MonthlyEarning
-	4,   // 57: chores.v1.CreatePayoutRequest.amount:type_name -> chores.v1.Money
-	14,  // 58: chores.v1.CreatePayoutResponse.payout:type_name -> chores.v1.Payout
-	14,  // 59: chores.v1.ListPayoutsResponse.payouts:type_name -> chores.v1.Payout
-	4,   // 60: chores.v1.CreateAdjustmentRequest.amount:type_name -> chores.v1.Money
-	15,  // 61: chores.v1.CreateAdjustmentResponse.adjustment:type_name -> chores.v1.Adjustment
-	15,  // 62: chores.v1.ListAdjustmentsResponse.adjustments:type_name -> chores.v1.Adjustment
-	4,   // 63: chores.v1.SetSavingsGoalRequest.amount:type_name -> chores.v1.Money
-	16,  // 64: chores.v1.SetSavingsGoalResponse.goal:type_name -> chores.v1.SavingsGoal
-	7,   // 65: chores.v1.Membership.user:type_name -> chores.v1.User
-	6,   // 66: chores.v1.Membership.family:type_name -> chores.v1.Family
-	80,  // 67: chores.v1.GetMyMembershipResponse.memberships:type_name -> chores.v1.Membership
-	106, // 68: chores.v1.Invitation.created_at:type_name -> google.protobuf.Timestamp
-	106, // 69: chores.v1.Invitation.expires_at:type_name -> google.protobuf.Timestamp
-	106, // 70: chores.v1.Invitation.accepted_at:type_name -> google.protobuf.Timestamp
-	0,   // 71: chores.v1.Invitation.role:type_name -> chores.v1.UserRole
-	0,   // 72: chores.v1.CreateInvitationRequest.role:type_name -> chores.v1.UserRole
-	83,  // 73: chores.v1.CreateInvitationResponse.invitation:type_name -> chores.v1.Invitation
-	83,  // 74: chores.v1.ListInvitationsResponse.invitations:type_name -> chores.v1.Invitation
-	7,   // 75: chores.v1.AcceptInvitationResponse.user:type_name -> chores.v1.User
-	6,   // 76: chores.v1.AcceptInvitationResponse.family:type_name -> chores.v1.Family
-	92,  // 77: chores.v1.SubscribeToPushRequest.subscription:type_name -> chores.v1.PushSubscription
-	106, // 78: chores.v1.PersonalAccessToken.created_at:type_name -> google.protobuf.Timestamp
-	106, // 79: chores.v1.PersonalAccessToken.last_used_at:type_name -> google.protobuf.Timestamp
-	3,   // 80: chores.v1.PersonalAccessToken.permissions:type_name -> chores.v1.TokenPermission
-	106, // 81: chores.v1.PersonalAccessToken.expires_at:type_name -> google.protobuf.Timestamp
-	3,   // 82: chores.v1.CreatePersonalAccessTokenRequest.permissions:type_name -> chores.v1.TokenPermission
-	106, // 83: chores.v1.CreatePersonalAccessTokenRequest.expires_at:type_name -> google.protobuf.Timestamp
-	99,  // 84: chores.v1.CreatePersonalAccessTokenResponse.token:type_name -> chores.v1.PersonalAccessToken
-	99,  // 85: chores.v1.ListPersonalAccessTokensResponse.tokens:type_name -> chores.v1.PersonalAccessToken
-	20,  // 86: chores.v1.ChoresService.CreateFamily:input_type -> chores.v1.CreateFamilyRequest
-	22,  // 87: chores.v1.ChoresService.ListFamilies:input_type -> chores.v1.ListFamiliesRequest
-	30,  // 88: chores.v1.ChoresService.DeleteFamily:input_type -> chores.v1.DeleteFamilyRequest
-	32,  // 89: chores.v1.ChoresService.UpdateFamily:input_type -> chores.v1.UpdateFamilyRequest
-	24,  // 90: chores.v1.ChoresService.GetDashboardConfig:input_type -> chores.v1.GetDashboardConfigRequest
-	26,  // 91: chores.v1.ChoresService.SetupDashboard:input_type -> chores.v1.SetupDashboardRequest
-	28,  // 92: chores.v1.ChoresService.DisableDashboard:input_type -> chores.v1.DisableDashboardRequest
-	34,  // 93: chores.v1.ChoresService.CreateUser:input_type -> chores.v1.CreateUserRequest
-	36,  // 94: chores.v1.ChoresService.ListUsers:input_type -> chores.v1.ListUsersRequest
-	38,  // 95: chores.v1.ChoresService.UpdateUser:input_type -> chores.v1.UpdateUserRequest
-	40,  // 96: chores.v1.ChoresService.LeaveFamily:input_type -> chores.v1.LeaveFamilyRequest
-	42,  // 97: chores.v1.ChoresService.RemoveChild:input_type -> chores.v1.RemoveChildRequest
-	44,  // 98: chores.v1.ChoresService.CreateTask:input_type -> chores.v1.CreateTaskRequest
-	46,  // 99: chores.v1.ChoresService.UpdateTask:input_type -> chores.v1.UpdateTaskRequest
-	48,  // 100: chores.v1.ChoresService.DeleteTask:input_type -> chores.v1.DeleteTaskRequest
-	50,  // 101: chores.v1.ChoresService.ListTasks:input_type -> chores.v1.ListTasksRequest
-	52,  // 102: chores.v1.ChoresService.ListTaskOccurrences:input_type -> chores.v1.ListTaskOccurrencesRequest
-	54,  // 103: chores.v1.ChoresService.CompleteTask:input_type -> chores.v1.CompleteTaskRequest
-	56,  // 104: chores.v1.ChoresService.UncompleteTask:input_type -> chores.v1.UncompleteTaskRequest
-	58,  // 105: chores.v1.ChoresService.GetChildSummary:input_type -> chores.v1.GetChildSummaryRequest
-	60,  // 106: chores.v1.ChoresService.ListChildSummaries:input_type -> chores.v1.ListChildSummariesRequest
-	62,  // 107: chores.v1.ChoresService.ListMonthlyEarnings:input_type -> chores.v1.ListMonthlyEarningsRequest
-	64,  // 108: chores.v1.ChoresService.CreatePayout:input_type -> chores.v1.CreatePayoutRequest
-	66,  // 109: chores.v1.ChoresService.ListPayouts:input_type -> chores.v1.ListPayoutsRequest
-	68,  // 110: chores.v1.ChoresService.DeletePayout:input_type -> chores.v1.DeletePayoutRequest
-	70,  // 111: chores.v1.ChoresService.CreateAdjustment:input_type -> chores.v1.CreateAdjustmentRequest
-	72,  // 112: chores.v1.ChoresService.ListAdjustments:input_type -> chores.v1.ListAdjustmentsRequest
-	74,  // 113: chores.v1.ChoresService.DeleteAdjustment:input_type -> chores.v1.DeleteAdjustmentRequest
-	76,  // 114: chores.v1.ChoresService.SetSavingsGoal:input_type -> chores.v1.SetSavingsGoalRequest
-	78,  // 115: chores.v1.ChoresService.DeleteSavingsGoal:input_type -> chores.v1.DeleteSavingsGoalRequest
-	81,  // 116: chores.v1.ChoresService.GetMyMembership:input_type -> chores.v1.GetMyMembershipRequest
-	84,  // 117: chores.v1.ChoresService.CreateInvitation:input_type -> chores.v1.CreateInvitationRequest
-	86,  // 118: chores.v1.ChoresService.ListInvitations:input_type -> chores.v1.ListInvitationsRequest
-	88,  // 119: chores.v1.ChoresService.RevokeInvitation:input_type -> chores.v1.RevokeInvitationRequest
-	90,  // 120: chores.v1.ChoresService.AcceptInvitation:input_type -> chores.v1.AcceptInvitationRequest
-	93,  // 121: chores.v1.ChoresService.GetPushConfig:input_type -> chores.v1.GetPushConfigRequest
-	95,  // 122: chores.v1.ChoresService.SubscribeToPush:input_type -> chores.v1.SubscribeToPushRequest
-	97,  // 123: chores.v1.ChoresService.UnsubscribeFromPush:input_type -> chores.v1.UnsubscribeFromPushRequest
-	100, // 124: chores.v1.ChoresService.CreatePersonalAccessToken:input_type -> chores.v1.CreatePersonalAccessTokenRequest
-	102, // 125: chores.v1.ChoresService.ListPersonalAccessTokens:input_type -> chores.v1.ListPersonalAccessTokensRequest
-	104, // 126: chores.v1.ChoresService.RevokePersonalAccessToken:input_type -> chores.v1.RevokePersonalAccessTokenRequest
-	21,  // 127: chores.v1.ChoresService.CreateFamily:output_type -> chores.v1.CreateFamilyResponse
-	23,  // 128: chores.v1.ChoresService.ListFamilies:output_type -> chores.v1.ListFamiliesResponse
-	31,  // 129: chores.v1.ChoresService.DeleteFamily:output_type -> chores.v1.DeleteFamilyResponse
-	33,  // 130: chores.v1.ChoresService.UpdateFamily:output_type -> chores.v1.UpdateFamilyResponse
-	25,  // 131: chores.v1.ChoresService.GetDashboardConfig:output_type -> chores.v1.GetDashboardConfigResponse
-	27,  // 132: chores.v1.ChoresService.SetupDashboard:output_type -> chores.v1.SetupDashboardResponse
-	29,  // 133: chores.v1.ChoresService.DisableDashboard:output_type -> chores.v1.DisableDashboardResponse
-	35,  // 134: chores.v1.ChoresService.CreateUser:output_type -> chores.v1.CreateUserResponse
-	37,  // 135: chores.v1.ChoresService.ListUsers:output_type -> chores.v1.ListUsersResponse
-	39,  // 136: chores.v1.ChoresService.UpdateUser:output_type -> chores.v1.UpdateUserResponse
-	41,  // 137: chores.v1.ChoresService.LeaveFamily:output_type -> chores.v1.LeaveFamilyResponse
-	43,  // 138: chores.v1.ChoresService.RemoveChild:output_type -> chores.v1.RemoveChildResponse
-	45,  // 139: chores.v1.ChoresService.CreateTask:output_type -> chores.v1.CreateTaskResponse
-	47,  // 140: chores.v1.ChoresService.UpdateTask:output_type -> chores.v1.UpdateTaskResponse
-	49,  // 141: chores.v1.ChoresService.DeleteTask:output_type -> chores.v1.DeleteTaskResponse
-	51,  // 142: chores.v1.ChoresService.ListTasks:output_type -> chores.v1.ListTasksResponse
-	53,  // 143: chores.v1.ChoresService.ListTaskOccurrences:output_type -> chores.v1.ListTaskOccurrencesResponse
-	55,  // 144: chores.v1.ChoresService.CompleteTask:output_type -> chores.v1.CompleteTaskResponse
-	57,  // 145: chores.v1.ChoresService.UncompleteTask:output_type -> chores.v1.UncompleteTaskResponse
-	59,  // 146: chores.v1.ChoresService.GetChildSummary:output_type -> chores.v1.GetChildSummaryResponse
-	61,  // 147: chores.v1.ChoresService.ListChildSummaries:output_type -> chores.v1.ListChildSummariesResponse
-	63,  // 148: chores.v1.ChoresService.ListMonthlyEarnings:output_type -> chores.v1.ListMonthlyEarningsResponse
-	65,  // 149: chores.v1.ChoresService.CreatePayout:output_type -> chores.v1.CreatePayoutResponse
-	67,  // 150: chores.v1.ChoresService.ListPayouts:output_type -> chores.v1.ListPayoutsResponse
-	69,  // 151: chores.v1.ChoresService.DeletePayout:output_type -> chores.v1.DeletePayoutResponse
-	71,  // 152: chores.v1.ChoresService.CreateAdjustment:output_type -> chores.v1.CreateAdjustmentResponse
-	73,  // 153: chores.v1.ChoresService.ListAdjustments:output_type -> chores.v1.ListAdjustmentsResponse
-	75,  // 154: chores.v1.ChoresService.DeleteAdjustment:output_type -> chores.v1.DeleteAdjustmentResponse
-	77,  // 155: chores.v1.ChoresService.SetSavingsGoal:output_type -> chores.v1.SetSavingsGoalResponse
-	79,  // 156: chores.v1.ChoresService.DeleteSavingsGoal:output_type -> chores.v1.DeleteSavingsGoalResponse
-	82,  // 157: chores.v1.ChoresService.GetMyMembership:output_type -> chores.v1.GetMyMembershipResponse
-	85,  // 158: chores.v1.ChoresService.CreateInvitation:output_type -> chores.v1.CreateInvitationResponse
-	87,  // 159: chores.v1.ChoresService.ListInvitations:output_type -> chores.v1.ListInvitationsResponse
-	89,  // 160: chores.v1.ChoresService.RevokeInvitation:output_type -> chores.v1.RevokeInvitationResponse
-	91,  // 161: chores.v1.ChoresService.AcceptInvitation:output_type -> chores.v1.AcceptInvitationResponse
-	94,  // 162: chores.v1.ChoresService.GetPushConfig:output_type -> chores.v1.GetPushConfigResponse
-	96,  // 163: chores.v1.ChoresService.SubscribeToPush:output_type -> chores.v1.SubscribeToPushResponse
-	98,  // 164: chores.v1.ChoresService.UnsubscribeFromPush:output_type -> chores.v1.UnsubscribeFromPushResponse
-	101, // 165: chores.v1.ChoresService.CreatePersonalAccessToken:output_type -> chores.v1.CreatePersonalAccessTokenResponse
-	103, // 166: chores.v1.ChoresService.ListPersonalAccessTokens:output_type -> chores.v1.ListPersonalAccessTokensResponse
-	105, // 167: chores.v1.ChoresService.RevokePersonalAccessToken:output_type -> chores.v1.RevokePersonalAccessTokenResponse
-	127, // [127:168] is the sub-list for method output_type
-	86,  // [86:127] is the sub-list for method input_type
-	86,  // [86:86] is the sub-list for extension type_name
-	86,  // [86:86] is the sub-list for extension extendee
-	0,   // [0:86] is the sub-list for field type_name
+	106, // 17: chores.v1.TaskOccurrence.claimed_at:type_name -> google.protobuf.Timestamp
+	106, // 18: chores.v1.Payout.created_at:type_name -> google.protobuf.Timestamp
+	4,   // 19: chores.v1.Payout.amount:type_name -> chores.v1.Money
+	4,   // 20: chores.v1.Adjustment.amount:type_name -> chores.v1.Money
+	106, // 21: chores.v1.Adjustment.created_at:type_name -> google.protobuf.Timestamp
+	4,   // 22: chores.v1.SavingsGoal.amount:type_name -> chores.v1.Money
+	7,   // 23: chores.v1.ChildSummary.child:type_name -> chores.v1.User
+	106, // 24: chores.v1.ChildSummary.last_payout_at:type_name -> google.protobuf.Timestamp
+	4,   // 25: chores.v1.ChildSummary.earned_last_7_days:type_name -> chores.v1.Money
+	4,   // 26: chores.v1.ChildSummary.balance:type_name -> chores.v1.Money
+	4,   // 27: chores.v1.ChildSummary.total_earned:type_name -> chores.v1.Money
+	4,   // 28: chores.v1.ChildSummary.total_paid_out:type_name -> chores.v1.Money
+	4,   // 29: chores.v1.ChildSummary.earned_today:type_name -> chores.v1.Money
+	4,   // 30: chores.v1.ChildSummary.earned_this_week:type_name -> chores.v1.Money
+	4,   // 31: chores.v1.ChildSummary.total_adjustments:type_name -> chores.v1.Money
+	16,  // 32: chores.v1.ChildSummary.goal:type_name -> chores.v1.SavingsGoal
+	18,  // 33: chores.v1.ChildSummary.streak:type_name -> chores.v1.Streak
+	4,   // 34: chores.v1.MonthlyEarning.earned:type_name -> chores.v1.Money
+	6,   // 35: chores.v1.CreateFamilyResponse.family:type_name -> chores.v1.Family
+	6,   // 36: chores.v1.ListFamiliesResponse.families:type_name -> chores.v1.Family
+	6,   // 37: chores.v1.UpdateFamilyResponse.family:type_name -> chores.v1.Family
+	0,   // 38: chores.v1.CreateUserRequest.role:type_name -> chores.v1.UserRole
+	7,   // 39: chores.v1.CreateUserResponse.user:type_name -> chores.v1.User
+	7,   // 40: chores.v1.ListUsersResponse.users:type_name -> chores.v1.User
+	7,   // 41: chores.v1.UpdateUserResponse.user:type_name -> chores.v1.User
+	5,   // 42: chores.v1.CreateTaskRequest.icon:type_name -> chores.v1.Icon
+	2,   // 43: chores.v1.CreateTaskRequest.classification:type_name -> chores.v1.TaskClassification
+	4,   // 44: chores.v1.CreateTaskRequest.price:type_name -> chores.v1.Money
+	11,  // 45: chores.v1.CreateTaskRequest.schedule:type_name -> chores.v1.Schedule
+	12,  // 46: chores.v1.CreateTaskResponse.task:type_name -> chores.v1.Task
+	5,   // 47: chores.v1.UpdateTaskRequest.icon:type_name -> chores.v1.Icon
+	2,   // 48: chores.v1.UpdateTaskRequest.classification:type_name -> chores.v1.TaskClassification
+	4,   // 49: chores.v1.UpdateTaskRequest.price:type_name -> chores.v1.Money
+	11,  // 50: chores.v1.UpdateTaskRequest.schedule:type_name -> chores.v1.Schedule
+	12,  // 51: chores.v1.UpdateTaskResponse.task:type_name -> chores.v1.Task
+	12,  // 52: chores.v1.ListTasksResponse.tasks:type_name -> chores.v1.Task
+	13,  // 53: chores.v1.ListTaskOccurrencesResponse.occurrences:type_name -> chores.v1.TaskOccurrence
+	13,  // 54: chores.v1.CompleteTaskResponse.occurrence:type_name -> chores.v1.TaskOccurrence
+	17,  // 55: chores.v1.GetChildSummaryResponse.summary:type_name -> chores.v1.ChildSummary
+	17,  // 56: chores.v1.ListChildSummariesResponse.summaries:type_name -> chores.v1.ChildSummary
+	19,  // 57: chores.v1.ListMonthlyEarningsResponse.months:type_name -> chores.v1.MonthlyEarning
+	4,   // 58: chores.v1.CreatePayoutRequest.amount:type_name -> chores.v1.Money
+	14,  // 59: chores.v1.CreatePayoutResponse.payout:type_name -> chores.v1.Payout
+	14,  // 60: chores.v1.ListPayoutsResponse.payouts:type_name -> chores.v1.Payout
+	4,   // 61: chores.v1.CreateAdjustmentRequest.amount:type_name -> chores.v1.Money
+	15,  // 62: chores.v1.CreateAdjustmentResponse.adjustment:type_name -> chores.v1.Adjustment
+	15,  // 63: chores.v1.ListAdjustmentsResponse.adjustments:type_name -> chores.v1.Adjustment
+	4,   // 64: chores.v1.SetSavingsGoalRequest.amount:type_name -> chores.v1.Money
+	16,  // 65: chores.v1.SetSavingsGoalResponse.goal:type_name -> chores.v1.SavingsGoal
+	7,   // 66: chores.v1.Membership.user:type_name -> chores.v1.User
+	6,   // 67: chores.v1.Membership.family:type_name -> chores.v1.Family
+	80,  // 68: chores.v1.GetMyMembershipResponse.memberships:type_name -> chores.v1.Membership
+	106, // 69: chores.v1.Invitation.created_at:type_name -> google.protobuf.Timestamp
+	106, // 70: chores.v1.Invitation.expires_at:type_name -> google.protobuf.Timestamp
+	106, // 71: chores.v1.Invitation.accepted_at:type_name -> google.protobuf.Timestamp
+	0,   // 72: chores.v1.Invitation.role:type_name -> chores.v1.UserRole
+	0,   // 73: chores.v1.CreateInvitationRequest.role:type_name -> chores.v1.UserRole
+	83,  // 74: chores.v1.CreateInvitationResponse.invitation:type_name -> chores.v1.Invitation
+	83,  // 75: chores.v1.ListInvitationsResponse.invitations:type_name -> chores.v1.Invitation
+	7,   // 76: chores.v1.AcceptInvitationResponse.user:type_name -> chores.v1.User
+	6,   // 77: chores.v1.AcceptInvitationResponse.family:type_name -> chores.v1.Family
+	92,  // 78: chores.v1.SubscribeToPushRequest.subscription:type_name -> chores.v1.PushSubscription
+	106, // 79: chores.v1.PersonalAccessToken.created_at:type_name -> google.protobuf.Timestamp
+	106, // 80: chores.v1.PersonalAccessToken.last_used_at:type_name -> google.protobuf.Timestamp
+	3,   // 81: chores.v1.PersonalAccessToken.permissions:type_name -> chores.v1.TokenPermission
+	106, // 82: chores.v1.PersonalAccessToken.expires_at:type_name -> google.protobuf.Timestamp
+	3,   // 83: chores.v1.CreatePersonalAccessTokenRequest.permissions:type_name -> chores.v1.TokenPermission
+	106, // 84: chores.v1.CreatePersonalAccessTokenRequest.expires_at:type_name -> google.protobuf.Timestamp
+	99,  // 85: chores.v1.CreatePersonalAccessTokenResponse.token:type_name -> chores.v1.PersonalAccessToken
+	99,  // 86: chores.v1.ListPersonalAccessTokensResponse.tokens:type_name -> chores.v1.PersonalAccessToken
+	20,  // 87: chores.v1.ChoresService.CreateFamily:input_type -> chores.v1.CreateFamilyRequest
+	22,  // 88: chores.v1.ChoresService.ListFamilies:input_type -> chores.v1.ListFamiliesRequest
+	30,  // 89: chores.v1.ChoresService.DeleteFamily:input_type -> chores.v1.DeleteFamilyRequest
+	32,  // 90: chores.v1.ChoresService.UpdateFamily:input_type -> chores.v1.UpdateFamilyRequest
+	24,  // 91: chores.v1.ChoresService.GetDashboardConfig:input_type -> chores.v1.GetDashboardConfigRequest
+	26,  // 92: chores.v1.ChoresService.SetupDashboard:input_type -> chores.v1.SetupDashboardRequest
+	28,  // 93: chores.v1.ChoresService.DisableDashboard:input_type -> chores.v1.DisableDashboardRequest
+	34,  // 94: chores.v1.ChoresService.CreateUser:input_type -> chores.v1.CreateUserRequest
+	36,  // 95: chores.v1.ChoresService.ListUsers:input_type -> chores.v1.ListUsersRequest
+	38,  // 96: chores.v1.ChoresService.UpdateUser:input_type -> chores.v1.UpdateUserRequest
+	40,  // 97: chores.v1.ChoresService.LeaveFamily:input_type -> chores.v1.LeaveFamilyRequest
+	42,  // 98: chores.v1.ChoresService.RemoveChild:input_type -> chores.v1.RemoveChildRequest
+	44,  // 99: chores.v1.ChoresService.CreateTask:input_type -> chores.v1.CreateTaskRequest
+	46,  // 100: chores.v1.ChoresService.UpdateTask:input_type -> chores.v1.UpdateTaskRequest
+	48,  // 101: chores.v1.ChoresService.DeleteTask:input_type -> chores.v1.DeleteTaskRequest
+	50,  // 102: chores.v1.ChoresService.ListTasks:input_type -> chores.v1.ListTasksRequest
+	52,  // 103: chores.v1.ChoresService.ListTaskOccurrences:input_type -> chores.v1.ListTaskOccurrencesRequest
+	54,  // 104: chores.v1.ChoresService.CompleteTask:input_type -> chores.v1.CompleteTaskRequest
+	56,  // 105: chores.v1.ChoresService.UncompleteTask:input_type -> chores.v1.UncompleteTaskRequest
+	58,  // 106: chores.v1.ChoresService.GetChildSummary:input_type -> chores.v1.GetChildSummaryRequest
+	60,  // 107: chores.v1.ChoresService.ListChildSummaries:input_type -> chores.v1.ListChildSummariesRequest
+	62,  // 108: chores.v1.ChoresService.ListMonthlyEarnings:input_type -> chores.v1.ListMonthlyEarningsRequest
+	64,  // 109: chores.v1.ChoresService.CreatePayout:input_type -> chores.v1.CreatePayoutRequest
+	66,  // 110: chores.v1.ChoresService.ListPayouts:input_type -> chores.v1.ListPayoutsRequest
+	68,  // 111: chores.v1.ChoresService.DeletePayout:input_type -> chores.v1.DeletePayoutRequest
+	70,  // 112: chores.v1.ChoresService.CreateAdjustment:input_type -> chores.v1.CreateAdjustmentRequest
+	72,  // 113: chores.v1.ChoresService.ListAdjustments:input_type -> chores.v1.ListAdjustmentsRequest
+	74,  // 114: chores.v1.ChoresService.DeleteAdjustment:input_type -> chores.v1.DeleteAdjustmentRequest
+	76,  // 115: chores.v1.ChoresService.SetSavingsGoal:input_type -> chores.v1.SetSavingsGoalRequest
+	78,  // 116: chores.v1.ChoresService.DeleteSavingsGoal:input_type -> chores.v1.DeleteSavingsGoalRequest
+	81,  // 117: chores.v1.ChoresService.GetMyMembership:input_type -> chores.v1.GetMyMembershipRequest
+	84,  // 118: chores.v1.ChoresService.CreateInvitation:input_type -> chores.v1.CreateInvitationRequest
+	86,  // 119: chores.v1.ChoresService.ListInvitations:input_type -> chores.v1.ListInvitationsRequest
+	88,  // 120: chores.v1.ChoresService.RevokeInvitation:input_type -> chores.v1.RevokeInvitationRequest
+	90,  // 121: chores.v1.ChoresService.AcceptInvitation:input_type -> chores.v1.AcceptInvitationRequest
+	93,  // 122: chores.v1.ChoresService.GetPushConfig:input_type -> chores.v1.GetPushConfigRequest
+	95,  // 123: chores.v1.ChoresService.SubscribeToPush:input_type -> chores.v1.SubscribeToPushRequest
+	97,  // 124: chores.v1.ChoresService.UnsubscribeFromPush:input_type -> chores.v1.UnsubscribeFromPushRequest
+	100, // 125: chores.v1.ChoresService.CreatePersonalAccessToken:input_type -> chores.v1.CreatePersonalAccessTokenRequest
+	102, // 126: chores.v1.ChoresService.ListPersonalAccessTokens:input_type -> chores.v1.ListPersonalAccessTokensRequest
+	104, // 127: chores.v1.ChoresService.RevokePersonalAccessToken:input_type -> chores.v1.RevokePersonalAccessTokenRequest
+	21,  // 128: chores.v1.ChoresService.CreateFamily:output_type -> chores.v1.CreateFamilyResponse
+	23,  // 129: chores.v1.ChoresService.ListFamilies:output_type -> chores.v1.ListFamiliesResponse
+	31,  // 130: chores.v1.ChoresService.DeleteFamily:output_type -> chores.v1.DeleteFamilyResponse
+	33,  // 131: chores.v1.ChoresService.UpdateFamily:output_type -> chores.v1.UpdateFamilyResponse
+	25,  // 132: chores.v1.ChoresService.GetDashboardConfig:output_type -> chores.v1.GetDashboardConfigResponse
+	27,  // 133: chores.v1.ChoresService.SetupDashboard:output_type -> chores.v1.SetupDashboardResponse
+	29,  // 134: chores.v1.ChoresService.DisableDashboard:output_type -> chores.v1.DisableDashboardResponse
+	35,  // 135: chores.v1.ChoresService.CreateUser:output_type -> chores.v1.CreateUserResponse
+	37,  // 136: chores.v1.ChoresService.ListUsers:output_type -> chores.v1.ListUsersResponse
+	39,  // 137: chores.v1.ChoresService.UpdateUser:output_type -> chores.v1.UpdateUserResponse
+	41,  // 138: chores.v1.ChoresService.LeaveFamily:output_type -> chores.v1.LeaveFamilyResponse
+	43,  // 139: chores.v1.ChoresService.RemoveChild:output_type -> chores.v1.RemoveChildResponse
+	45,  // 140: chores.v1.ChoresService.CreateTask:output_type -> chores.v1.CreateTaskResponse
+	47,  // 141: chores.v1.ChoresService.UpdateTask:output_type -> chores.v1.UpdateTaskResponse
+	49,  // 142: chores.v1.ChoresService.DeleteTask:output_type -> chores.v1.DeleteTaskResponse
+	51,  // 143: chores.v1.ChoresService.ListTasks:output_type -> chores.v1.ListTasksResponse
+	53,  // 144: chores.v1.ChoresService.ListTaskOccurrences:output_type -> chores.v1.ListTaskOccurrencesResponse
+	55,  // 145: chores.v1.ChoresService.CompleteTask:output_type -> chores.v1.CompleteTaskResponse
+	57,  // 146: chores.v1.ChoresService.UncompleteTask:output_type -> chores.v1.UncompleteTaskResponse
+	59,  // 147: chores.v1.ChoresService.GetChildSummary:output_type -> chores.v1.GetChildSummaryResponse
+	61,  // 148: chores.v1.ChoresService.ListChildSummaries:output_type -> chores.v1.ListChildSummariesResponse
+	63,  // 149: chores.v1.ChoresService.ListMonthlyEarnings:output_type -> chores.v1.ListMonthlyEarningsResponse
+	65,  // 150: chores.v1.ChoresService.CreatePayout:output_type -> chores.v1.CreatePayoutResponse
+	67,  // 151: chores.v1.ChoresService.ListPayouts:output_type -> chores.v1.ListPayoutsResponse
+	69,  // 152: chores.v1.ChoresService.DeletePayout:output_type -> chores.v1.DeletePayoutResponse
+	71,  // 153: chores.v1.ChoresService.CreateAdjustment:output_type -> chores.v1.CreateAdjustmentResponse
+	73,  // 154: chores.v1.ChoresService.ListAdjustments:output_type -> chores.v1.ListAdjustmentsResponse
+	75,  // 155: chores.v1.ChoresService.DeleteAdjustment:output_type -> chores.v1.DeleteAdjustmentResponse
+	77,  // 156: chores.v1.ChoresService.SetSavingsGoal:output_type -> chores.v1.SetSavingsGoalResponse
+	79,  // 157: chores.v1.ChoresService.DeleteSavingsGoal:output_type -> chores.v1.DeleteSavingsGoalResponse
+	82,  // 158: chores.v1.ChoresService.GetMyMembership:output_type -> chores.v1.GetMyMembershipResponse
+	85,  // 159: chores.v1.ChoresService.CreateInvitation:output_type -> chores.v1.CreateInvitationResponse
+	87,  // 160: chores.v1.ChoresService.ListInvitations:output_type -> chores.v1.ListInvitationsResponse
+	89,  // 161: chores.v1.ChoresService.RevokeInvitation:output_type -> chores.v1.RevokeInvitationResponse
+	91,  // 162: chores.v1.ChoresService.AcceptInvitation:output_type -> chores.v1.AcceptInvitationResponse
+	94,  // 163: chores.v1.ChoresService.GetPushConfig:output_type -> chores.v1.GetPushConfigResponse
+	96,  // 164: chores.v1.ChoresService.SubscribeToPush:output_type -> chores.v1.SubscribeToPushResponse
+	98,  // 165: chores.v1.ChoresService.UnsubscribeFromPush:output_type -> chores.v1.UnsubscribeFromPushResponse
+	101, // 166: chores.v1.ChoresService.CreatePersonalAccessToken:output_type -> chores.v1.CreatePersonalAccessTokenResponse
+	103, // 167: chores.v1.ChoresService.ListPersonalAccessTokens:output_type -> chores.v1.ListPersonalAccessTokensResponse
+	105, // 168: chores.v1.ChoresService.RevokePersonalAccessToken:output_type -> chores.v1.RevokePersonalAccessTokenResponse
+	128, // [128:169] is the sub-list for method output_type
+	87,  // [87:128] is the sub-list for method input_type
+	87,  // [87:87] is the sub-list for extension type_name
+	87,  // [87:87] is the sub-list for extension extendee
+	0,   // [0:87] is the sub-list for field type_name
 }
 
 func init() { file_chores_v1_chores_proto_init() }
@@ -6739,6 +6809,7 @@ func file_chores_v1_chores_proto_init() {
 		(*Schedule_Cron)(nil),
 	}
 	file_chores_v1_chores_proto_msgTypes[28].OneofWrappers = []any{}
+	file_chores_v1_chores_proto_msgTypes[42].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -158,10 +158,10 @@ func (s *Server) CreateTask(ctx context.Context, req *connect.Request[v1.CreateT
 	// except the parent's task list.
 	if err := s.inTx(ctx, func(q querier) error {
 		if _, err := q.ExecContext(ctx,
-			`INSERT INTO tasks (id, family_id, title, description, price_cents, schedule, active, created_at, icon_type, icon_value, repeat_mode, days_of_week, repeat_interval_weeks, start_date, classification, mandatory_from)
-			 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO tasks (id, family_id, title, description, price_cents, schedule, active, created_at, icon_type, icon_value, repeat_mode, days_of_week, repeat_interval_weeks, start_date, classification, mandatory_from, needs_approval)
+			 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, familyID, title, req.Msg.GetDescription(), priceCents, spec.Cron, formatTime(now), iconType, iconValue,
-			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate, classificationDB, scheduling.FormatDate(today),
+			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate, classificationDB, scheduling.FormatDate(today), req.Msg.GetNeedsApproval(),
 		); err != nil {
 			return fmt.Errorf("create task: %w", err)
 		}
@@ -174,7 +174,7 @@ func (s *Server) CreateTask(ctx context.Context, req *connect.Request[v1.CreateT
 			Id: id, FamilyId: familyID, Title: title, Description: req.Msg.GetDescription(),
 			Price: money(priceCents), Schedule: scheduleFromSpec(spec), Active: true, CreatedAt: timestampPB(now),
 			ChildIds: childIDs, Icon: taskIconFromDB(iconType, iconValue),
-			Classification: classificationFromDB(classificationDB),
+			Classification: classificationFromDB(classificationDB), NeedsApproval: req.Msg.GetNeedsApproval(),
 		},
 	}), nil
 }
@@ -239,10 +239,11 @@ func (s *Server) UpdateTask(ctx context.Context, req *connect.Request[v1.UpdateT
 			`UPDATE tasks SET title = ?, description = ?, price_cents = ?, schedule = ?, active = ?, icon_type = ?, icon_value = ?,
 			 repeat_mode = ?, days_of_week = ?, repeat_interval_weeks = ?, start_date = ?,
 			 mandatory_from = CASE WHEN classification = ? THEN mandatory_from ELSE ? END, classification = ?,
-			 derived_from = CASE WHEN ? THEN ? ELSE derived_from END WHERE id = ? AND deleted_at IS NULL`,
+			 derived_from = CASE WHEN ? THEN ? ELSE derived_from END,
+			 needs_approval = COALESCE(?, needs_approval) WHERE id = ? AND deleted_at IS NULL`,
 			req.Msg.GetTitle(), req.Msg.GetDescription(), priceCents, spec.Cron, req.Msg.GetActive(), iconType, iconValue,
 			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate,
-			classificationDB, todayStr, classificationDB, freeze || resuming, todayStr, taskID,
+			classificationDB, todayStr, classificationDB, freeze || resuming, todayStr, req.Msg.NeedsApproval, taskID,
 		)
 		if err != nil {
 			return fmt.Errorf("update task: %w", err)
@@ -301,7 +302,7 @@ func (s *Server) DeleteTask(ctx context.Context, req *connect.Request[v1.DeleteT
 }
 
 const taskColumns = `id, family_id, title, description, price_cents, schedule, active, created_at, icon_type, icon_value,
-	repeat_mode, days_of_week, repeat_interval_weeks, start_date, classification, deleted_at`
+	repeat_mode, days_of_week, repeat_interval_weeks, start_date, classification, deleted_at, needs_approval`
 
 func scanTask(row rowScanner) (*v1.Task, error) {
 	var t v1.Task
@@ -311,7 +312,7 @@ func scanTask(row rowScanner) (*v1.Task, error) {
 	var intervalWeeks int32
 	var deletedAt sql.NullString
 	if err := row.Scan(&t.Id, &t.FamilyId, &t.Title, &t.Description, &priceCents, &cronExpr, &active, &createdAt, &iconType, &iconValue,
-		&repeatMode, &daysOfWeek, &intervalWeeks, &startDate, &classification, &deletedAt); err != nil {
+		&repeatMode, &daysOfWeek, &intervalWeeks, &startDate, &classification, &deletedAt, &t.NeedsApproval); err != nil {
 		return nil, err
 	}
 	ts, err := parseTime(createdAt)
@@ -339,10 +340,12 @@ func scanTask(row rowScanner) (*v1.Task, error) {
 // against. Occurrence expansion, which does need deleted tasks, goes
 // through listTasksForOccurrences instead.
 func (s *Server) getTask(ctx context.Context, taskID string) (*v1.Task, error) {
-	row := s.ro.QueryRowContext(ctx,
-		`SELECT `+taskColumns+` FROM tasks WHERE id = ? AND deleted_at IS NULL`,
-		taskID,
-	)
+	return s.getTaskWhere(ctx, taskID, ` AND deleted_at IS NULL`)
+}
+
+// getTaskWhere is getTask with its own condition; "" includes deleted tasks.
+func (s *Server) getTaskWhere(ctx context.Context, taskID, and string) (*v1.Task, error) {
+	row := s.ro.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE id = ?`+and, taskID)
 	t, err := scanTask(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("task not found"))

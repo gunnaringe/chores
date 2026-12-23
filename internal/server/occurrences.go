@@ -73,6 +73,10 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
+	if req.Msg.GetAwaitingApproval() {
+		occurrences = slices.DeleteFunc(occurrences, func(o *v1.TaskOccurrence) bool { return o.GetClaimedAt() == nil })
+	}
+
 	if search := strings.TrimSpace(req.Msg.GetSearch()); search != "" {
 		ls := strings.ToLower(search)
 		filtered := occurrences[:0]
@@ -233,7 +237,9 @@ func (s *Server) expandOccurrences(ctx context.Context, familyID, childFilter st
 
 	for _, o := range occurrences {
 		t := tasksByID[o.GetTaskId()]
-		o.Closed = t == nil || t.GetDeletedAt() != nil || !containsString(t.GetChildIds(), o.GetChildId())
+		// A claim can still be approved: the child did the work before the
+		// chore went away.
+		o.Closed = o.GetClaimedAt() == nil && (t == nil || t.GetDeletedAt() != nil || !containsString(t.GetChildIds(), o.GetChildId()))
 	}
 
 	return occurrences, nil
@@ -425,6 +431,7 @@ func labelOccurrence(occ *v1.TaskOccurrence, task *v1.Task, childName string) {
 	occ.Description = task.GetDescription()
 	occ.Icon = task.GetIcon()
 	occ.Classification = task.GetClassification()
+	occ.NeedsApproval = task.GetNeedsApproval()
 }
 
 // occurrenceFromTask builds the occurrence for a date nothing has been
@@ -442,6 +449,7 @@ func occurrenceFromTask(t *v1.Task, childID, childName, dueDate string) *v1.Task
 		Description:    t.GetDescription(),
 		Icon:           t.GetIcon(),
 		Classification: t.GetClassification(),
+		NeedsApproval:  t.GetNeedsApproval(),
 		Amount:         money(t.GetPrice().GetCents()),
 	}
 }
@@ -510,7 +518,7 @@ func occurrenceKey(taskID, childID, dueDate string) string {
 	return taskID + "|" + childID + "|" + dueDate
 }
 
-const occurrenceColumns = `id, task_id, child_id, family_id, due_date, amount_cents, completed_at`
+const occurrenceColumns = `id, task_id, child_id, family_id, due_date, amount_cents, completed_at, claimed_at`
 
 // listStoredOccurrences loads every recorded occurrence in the family,
 // keyed the same way the schedule loop keys the ones it derives, so the two
@@ -555,12 +563,19 @@ type rowScanner interface {
 func scanOccurrence(row rowScanner) (*v1.TaskOccurrence, error) {
 	var occ v1.TaskOccurrence
 	var amountCents int64
-	var completedAt sql.NullString
+	var completedAt, claimedAt sql.NullString
 	if err := row.Scan(&occ.Id, &occ.TaskId, &occ.ChildId, &occ.FamilyId, &occ.DueDate,
-		&amountCents, &completedAt); err != nil {
+		&amountCents, &completedAt, &claimedAt); err != nil {
 		return nil, err
 	}
 	occ.Amount = money(amountCents)
+	if claimedAt.Valid {
+		t, err := parseTime(claimedAt.String)
+		if err != nil {
+			return nil, err
+		}
+		occ.ClaimedAt = timestampPB(t)
+	}
 	if completedAt.Valid && completedAt.String != "" {
 		t, err := parseTime(completedAt.String)
 		if err != nil {

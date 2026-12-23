@@ -45,7 +45,9 @@ func (s *Server) computeStreaks(ctx context.Context, children []*v1.User, today 
 		if o.GetClassification() == v1.TaskClassification_TASK_CLASSIFICATION_OPTIONAL {
 			continue
 		}
-		done := o.GetCompletedAt() != nil
+		// A claim counts: the child did their part, however long the parent
+		// takes to look at it.
+		done := o.GetCompletedAt() != nil || o.GetClaimedAt() != nil
 		// A chore that can't be ticked off any more, or wasn't a must-do
 		// yet, is not held against anyone.
 		if !done && (o.GetClosed() || o.GetDueDate() < since[o.GetTaskId()].mandatoryFrom) {

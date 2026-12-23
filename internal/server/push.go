@@ -175,6 +175,21 @@ func (s *Server) notifyTaskCompleted(familyID, excludeUserID, childName, taskTit
 	}, `family_id = ? AND user_id != ?`, familyID, excludeUserID)
 }
 
+// notifyTaskClaimed tells the parents that a tick waits for their approval,
+// and notifyTaskApproved tells the child it was given. A tick sent back is
+// silent, like a deduction. Both run on s.background.
+func (s *Server) notifyTaskClaimed(familyID, childName, taskTitle string, amountCents int64) {
+	s.push(func(lang string) map[string]string {
+		return claimedMessage(lang, childName, taskTitle, amountCents)
+	}, `user_id IN (SELECT id FROM users WHERE family_id = ? AND role = 'parent')`, familyID)
+}
+
+func (s *Server) notifyTaskApproved(childID, taskTitle string, amountCents int64) {
+	s.push(func(lang string) map[string]string {
+		return approvedMessage(lang, taskTitle, amountCents)
+	}, `user_id = ?`, childID)
+}
+
 // notifyBonus tells a child's own devices about a bonus. Deductions send
 // nothing: that is news for a parent to give in person. Runs on
 // s.background, like notifyTaskCompleted.
@@ -245,12 +260,14 @@ func (s *Server) push(build func(lang string) map[string]string, where string, a
 var pushTexts = map[string]struct {
 	body              string // child name, task title, amount
 	bonus             string // amount
+	claimed           string // child name, task title, amount
+	approved          string // task title, amount
 	decimal, thousand string
 }{
-	"en": {"%s completed \u201c%s\u201d (%s)", "You got a bonus of %s", ".", ","},
-	"nb": {"%s fullførte \u00ab%s\u00bb (%s)", "Du fikk en bonus på %s", ",", "\u00a0"},
-	"nn": {"%s fullførte \u00ab%s\u00bb (%s)", "Du fekk ein bonus på %s", ",", "\u00a0"},
-	"sv": {"%s slutförde \u201d%s\u201d (%s)", "Du fick en bonus på %s", ",", "\u00a0"},
+	"en": {"%s completed \u201c%s\u201d (%s)", "You got a bonus of %s", "%s did \u201c%s\u201d (%s). Do you approve?", "\u201c%s\u201d was approved (%s)", ".", ","},
+	"nb": {"%s fullførte \u00ab%s\u00bb (%s)", "Du fikk en bonus på %s", "%s har gjort \u00ab%s\u00bb (%s). Godkjenner du?", "\u00ab%s\u00bb er godkjent (%s)", ",", "\u00a0"},
+	"nn": {"%s fullførte \u00ab%s\u00bb (%s)", "Du fekk ein bonus på %s", "%s har gjort \u00ab%s\u00bb (%s). Godkjenner du?", "\u00ab%s\u00bb er godkjend (%s)", ",", "\u00a0"},
+	"sv": {"%s slutförde \u201d%s\u201d (%s)", "Du fick en bonus på %s", "%s har gjort \u201d%s\u201d (%s). Godkänner du?", "\u201d%s\u201d är godkänd (%s)", ",", "\u00a0"},
 }
 
 // pushLang normalizes a subscription's language to one pushTexts knows,
@@ -273,6 +290,28 @@ func pushMessage(lang, childName, taskTitle string, amountCents int64) map[strin
 	return map[string]string{
 		"title": web.AppName(lang),
 		"body":  fmt.Sprintf(texts.body, childName, taskTitle, formatCents(amountCents, texts.decimal, texts.thousand)),
+	}
+}
+
+func claimedMessage(lang, childName, taskTitle string, amountCents int64) map[string]string {
+	texts, ok := pushTexts[lang]
+	if !ok {
+		lang, texts = "en", pushTexts["en"]
+	}
+	return map[string]string{
+		"title": web.AppName(lang),
+		"body":  fmt.Sprintf(texts.claimed, childName, taskTitle, formatCents(amountCents, texts.decimal, texts.thousand)),
+	}
+}
+
+func approvedMessage(lang, taskTitle string, amountCents int64) map[string]string {
+	texts, ok := pushTexts[lang]
+	if !ok {
+		lang, texts = "en", pushTexts["en"]
+	}
+	return map[string]string{
+		"title": web.AppName(lang),
+		"body":  fmt.Sprintf(texts.approved, taskTitle, formatCents(amountCents, texts.decimal, texts.thousand)),
 	}
 }
 

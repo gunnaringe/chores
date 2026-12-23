@@ -25,7 +25,7 @@ func (s *Server) CompleteTask(ctx context.Context, req *connect.Request[v1.Compl
 		}
 	}
 
-	task, err := s.getTask(ctx, taskID)
+	task, claimed, err := s.getTaskForTick(ctx, taskID, childID, dueDate)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func (s *Server) CompleteTask(ctx context.Context, req *connect.Request[v1.Compl
 	if childFamilyID != task.FamilyId {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("child does not belong to the task's family"))
 	}
-	if !containsString(task.ChildIds, childID) {
+	if !claimed && !containsString(task.ChildIds, childID) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("child is not assigned to this task"))
 	}
 	if err := s.checkCompletionDate(ctx, task, childID, dueDate, true); err != nil {
@@ -75,11 +75,21 @@ func (s *Server) CompleteTask(ctx context.Context, req *connect.Request[v1.Compl
 	// it needs completing, at the amount it was frozen at, not the task's
 	// current price), or it is already a completion and this is a duplicate
 	// submit (so nothing should change at all).
+	//
+	// A chore that needs approval is only claimed unless a parent ticks it.
+	// The amount is fixed then, so a new price while the parent hasn't
+	// looked yet doesn't change what the child did it for.
+	claim := task.GetNeedsApproval() && s.requireParent(ctx, task.FamilyId) != nil
+	column, onConflict := "completed_at", `completed_at = excluded.completed_at, claimed_at = NULL
+		 WHERE task_occurrences.completed_at IS NULL`
+	if claim {
+		column, onConflict = "claimed_at", `claimed_at = excluded.claimed_at
+		 WHERE task_occurrences.completed_at IS NULL AND task_occurrences.claimed_at IS NULL`
+	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO task_occurrences (id, task_id, child_id, family_id, due_date, amount_cents, completed_at)
+		`INSERT INTO task_occurrences (id, task_id, child_id, family_id, due_date, amount_cents, `+column+`)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT (task_id, child_id, due_date) DO UPDATE SET completed_at = excluded.completed_at
-		 WHERE task_occurrences.completed_at IS NULL`,
+		 ON CONFLICT (task_id, child_id, due_date) DO UPDATE SET `+onConflict,
 		id, taskID, childID, task.FamilyId, dueDate, priceCents, formatTime(now),
 	)
 	if err != nil {
@@ -103,8 +113,16 @@ func (s *Server) CompleteTask(ctx context.Context, req *connect.Request[v1.Compl
 		// Resolved here, not in the goroutine: it reads the request's
 		// context, which is canceled once the handler returns.
 		actingUserID := s.actingUserID(ctx, task.FamilyId)
+		cents := occurrence.GetAmount().GetCents()
 		s.background.Go(func() {
-			s.notifyTaskCompleted(task.FamilyId, actingUserID, childName, task.GetTitle(), occurrence.GetAmount().GetCents())
+			switch {
+			case claim:
+				s.notifyTaskClaimed(task.FamilyId, childName, task.GetTitle(), cents)
+			case claimed:
+				s.notifyTaskApproved(childID, task.GetTitle(), cents)
+			default:
+				s.notifyTaskCompleted(task.FamilyId, actingUserID, childName, task.GetTitle(), cents)
+			}
 		})
 	}
 
@@ -118,7 +136,7 @@ func (s *Server) UncompleteTask(ctx context.Context, req *connect.Request[v1.Unc
 	if taskID == "" || childID == "" || dueDate == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("task_id, child_id and due_date are required"))
 	}
-	task, err := s.getTask(ctx, taskID)
+	task, _, err := s.getTaskForTick(ctx, taskID, childID, dueDate)
 	if err != nil {
 		return nil, err
 	}
@@ -142,12 +160,30 @@ func (s *Server) UncompleteTask(ctx context.Context, req *connect.Request[v1.Unc
 	// would hand that back to the task's current price. Keeping it also
 	// means un-ticking and re-ticking a chore can't change what it pays.
 	if _, err := s.db.ExecContext(ctx,
-		`UPDATE task_occurrences SET completed_at = NULL WHERE task_id = ? AND child_id = ? AND due_date = ?`,
+		`UPDATE task_occurrences SET completed_at = NULL, claimed_at = NULL WHERE task_id = ? AND child_id = ? AND due_date = ?`,
 		taskID, childID, dueDate,
 	); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("uncomplete task: %w", err))
 	}
 	return connect.NewResponse(&v1.UncompleteTaskResponse{}), nil
+}
+
+// getTaskForTick loads the task a tick is for, and whether that tick is
+// waiting for approval. A deleted task is only found while it is: the child
+// did the chore while it existed, so a parent can still answer.
+func (s *Server) getTaskForTick(ctx context.Context, taskID, childID, dueDate string) (task *v1.Task, claimed bool, err error) {
+	if err := s.ro.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM task_occurrences WHERE task_id = ? AND child_id = ? AND due_date = ? AND claimed_at IS NOT NULL)`,
+		taskID, childID, dueDate,
+	).Scan(&claimed); err != nil {
+		return nil, false, connect.NewError(connect.CodeInternal, err)
+	}
+	if claimed {
+		task, err = s.getTaskWhere(ctx, taskID, "")
+	} else {
+		task, err = s.getTask(ctx, taskID)
+	}
+	return task, claimed, err
 }
 
 // Upper bound on a page of occurrences, applied when the caller asks for
@@ -167,9 +203,8 @@ const maxOccurrencesLimit = 100
 //     server counts in UTC, so one day of slack keeps a family east of UTC
 //     able to tick off the first hours of their day.
 //   - Only a parent reaches further back than yesterday. A child's Today
-//     tab and the kiosk only ever show today; parents backfill from
-//     History. Yesterday stays open so a chore done just before midnight
-//     isn't lost to a slow tap or a device clock.
+//     tab and the kiosk offer yesterday's for catching up; parents backfill
+//     from History.
 //   - Completing needs a real occurrence: one already stored (a frozen or
 //     earlier completion), or a date the task's schedule is due on, on or
 //     after the day it was created, while it isn't paused — exactly what

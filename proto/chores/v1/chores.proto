@@ -173,6 +173,9 @@ message Task {
   // completed. Nothing currently returns a deleted task, so this is unset
   // on every Task the API hands out today.
   google.protobuf.Timestamp deleted_at = 18;
+  // A tick by anyone but a parent only claims the chore is done; it earns
+  // nothing until a parent completes it. See TaskOccurrence.claimed_at.
+  bool needs_approval = 19;
 }
 
 // One instance of a task, for one child, on one calendar date — the single
@@ -235,8 +238,16 @@ message TaskOccurrence {
   TaskClassification classification = 12;
 
   // Unset while the occurrence is due but not completed — the single
-  // source of truth for whether it's done.
+  // source of truth for whether it's done and earned.
   google.protobuf.Timestamp completed_at = 11;
+
+  // Set while a tick waits for a parent's approval, and never together with
+  // completed_at. A parent approves with CompleteTask and turns it down with
+  // UncompleteTask.
+  google.protobuf.Timestamp claimed_at = 14;
+  // Read live from the task: whether a tick by anyone but a parent claims
+  // this rather than completing it.
+  bool needs_approval = 15;
 
   // CompleteTask would refuse this occurrence whoever asks, because its
   // task has since been deleted or is no longer assigned to this child. It
@@ -472,6 +483,8 @@ message CreateTaskRequest {
   // Required. Exactly one kind must be set, and populated consistently —
   // see the per-kind field comments.
   Schedule schedule = 14;
+  // See Task.needs_approval.
+  bool needs_approval = 15;
 }
 message CreateTaskResponse {
   Task task = 1;
@@ -494,6 +507,9 @@ message UpdateTaskRequest {
   TaskClassification classification = 13;
   Money price = 14;
   Schedule schedule = 15;
+  // See Task.needs_approval. Unset leaves it unchanged, so a client from
+  // before it existed can't turn it off by editing something else.
+  optional bool needs_approval = 16;
 }
 message UpdateTaskResponse {
   Task task = 1;
@@ -537,6 +553,8 @@ message ListTaskOccurrencesRequest {
   // unpaginated. A max applies when set.
   int32 limit = 6;
   int32 offset = 7;
+  // Only occurrences with claimed_at set.
+  bool awaiting_approval = 8;
 }
 message ListTaskOccurrencesResponse {
   repeated TaskOccurrence occurrences = 1;
@@ -550,6 +568,9 @@ message CompleteTaskRequest {
   string child_id = 2;
   string due_date = 3; // YYYY-MM-DD, defaults to today if empty
 }
+
+// The occurrence comes back with claimed_at instead of completed_at when the
+// task needs approval and the caller isn't a parent.
 message CompleteTaskResponse {
   TaskOccurrence occurrence = 1;
 }
