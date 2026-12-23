@@ -297,11 +297,18 @@ async function adoptDeviceTimeZone() {
 // Records a family time zone change on the client: the family objects the
 // Settings card reads, and the date todayStr() reports.
 export function setFamilyTimeZoneLocally(tz) {
-  const fam = state.families.find((f) => f.id === state.familyId);
-  if (fam) fam.timeZone = tz;
-  const membership = state.membership && state.membership.memberships && state.membership.memberships.find((m) => m.family.id === state.familyId);
-  if (membership) membership.family.timeZone = tz;
+  patchFamilyLocally({ timeZone: tz });
   setFamilyTimeZone(tz);
+}
+
+// loadFamilyData() doesn't touch state.families or state.membership, so a
+// changed family field has to be put into both, or Settings and the topbar
+// would show the old one until the next full membership reload.
+export function patchFamilyLocally(fields) {
+  const fam = state.families.find((f) => f.id === state.familyId);
+  if (fam) Object.assign(fam, fields);
+  const membership = state.membership && state.membership.memberships && state.membership.memberships.find((m) => m.family.id === state.familyId);
+  if (membership) Object.assign(membership.family, fields);
 }
 
 export async function loadPushConfig() {

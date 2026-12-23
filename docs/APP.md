@@ -217,7 +217,8 @@ since yesterday isn't offered (`TaskOccurrence.closed`).
 
 ### Streaks
 
-From two days up, "5 days in a row" shows beside a child's chores on their own
+Off until a parent turns on "Show days in a row" in Settings, for the whole
+family (`Family.streaks_enabled`). Then, from two days up, "5 days in a row" shows beside a child's chores on their own
 page, the parents' Today tab and the kiosk: the days in a row they finished
 every must-do. Today counts as soon as its last must-do is ticked, and until
 then the streak stands at yesterday's number.

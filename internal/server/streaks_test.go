@@ -13,6 +13,24 @@ func (f completionFixture) streak(t *testing.T, childID string) *v1.Streak {
 	return f.summary(t, childID).GetStreak()
 }
 
+func newStreakFixture(t *testing.T) completionFixture {
+	t.Helper()
+	f := newCompletionFixture(t, cronSchedule("0 0 * * *"))
+	f.enableStreaks(t, true)
+	return f
+}
+
+func (f completionFixture) enableStreaks(t *testing.T, on bool) {
+	t.Helper()
+	resp, err := f.s.UpdateFamily(f.parent, connect.NewRequest(&v1.UpdateFamilyRequest{FamilyId: f.family, StreaksEnabled: &on}))
+	if err != nil {
+		t.Fatalf("UpdateFamily: %v", err)
+	}
+	if got := resp.Msg.Family; got.StreaksEnabled != on || got.Name != "The Testsons" {
+		t.Fatalf("after setting streaks_enabled=%v: %v", on, got)
+	}
+}
+
 func (f completionFixture) mustComplete(t *testing.T, days ...int) {
 	t.Helper()
 	for _, d := range days {
@@ -42,7 +60,7 @@ func wantStreak(t *testing.T, what string, got *v1.Streak, days int32, today, at
 }
 
 func TestStreak_CountsDaysAndIsMendedByCatchingUp(t *testing.T) {
-	f := newCompletionFixture(t, cronSchedule("0 0 * * *"))
+	f := newStreakFixture(t)
 	wantStreak(t, "nothing done", f.streak(t, f.childID), 0, false, false)
 	f.mustComplete(t, -4, -3, -2)
 	wantStreak(t, "yesterday missed", f.streak(t, f.childID), 0, false, false)
@@ -53,7 +71,7 @@ func TestStreak_CountsDaysAndIsMendedByCatchingUp(t *testing.T) {
 }
 
 func TestStreak_DaysWithoutMustDosAndOptionalChores(t *testing.T) {
-	f := newCompletionFixture(t, cronSchedule("0 0 * * *"))
+	f := newStreakFixture(t)
 	f.mustComplete(t, -3, -1)
 	f.update(t, func(r *v1.UpdateTaskRequest) { r.Classification = v1.TaskClassification_TASK_CLASSIFICATION_OPTIONAL })
 	wantStreak(t, "can-do", f.streak(t, f.childID), 0, false, false)
@@ -63,7 +81,7 @@ func TestStreak_DaysWithoutMustDosAndOptionalChores(t *testing.T) {
 }
 
 func TestStreak_ReachesTheEdgeOfHistory(t *testing.T) {
-	f := newCompletionFixture(t, cronSchedule("0 0 * * *"))
+	f := newStreakFixture(t)
 	backdateTask(t, f.s, f.taskID, formatTime(nowUTC().AddDate(0, 0, -100)))
 	for d := -retentionDays; d < 0; d++ {
 		f.mustComplete(t, d)
@@ -74,7 +92,7 @@ func TestStreak_ReachesTheEdgeOfHistory(t *testing.T) {
 // Handing a chore to another child must neither break their streak nor let
 // them be paid for days it wasn't theirs.
 func TestStreak_ChoreHandedToAnotherChild(t *testing.T) {
-	f := newCompletionFixture(t, cronSchedule("0 0 * * *"))
+	f := newStreakFixture(t)
 	sib, err := f.s.CreateUser(f.parent, connect.NewRequest(&v1.CreateUserRequest{FamilyId: f.family, Name: "Sib", Role: v1.UserRole_USER_ROLE_CHILD}))
 	if err != nil {
 		t.Fatal(err)
@@ -103,5 +121,24 @@ func TestStreak_ChoreHandedToAnotherChild(t *testing.T) {
 	}
 	if err := given.complete(f.parent, daysFromToday(0)); err != nil {
 		t.Errorf("completing today: %v", err)
+	}
+}
+
+func TestStreak_FamilyOption(t *testing.T) {
+	f := newCompletionFixture(t, cronSchedule("0 0 * * *"))
+	f.mustComplete(t, -2, -1)
+	if got := f.streak(t, f.childID); got != nil {
+		t.Errorf("off by default: streak = %v, want none", got)
+	}
+	f.enableStreaks(t, true)
+	wantStreak(t, "turned on", f.streak(t, f.childID), 2, false, false)
+	// Another setting changed on its own leaves it on.
+	if _, err := f.s.UpdateFamily(f.parent, connect.NewRequest(&v1.UpdateFamilyRequest{FamilyId: f.family, Name: "The Testsons"})); err != nil {
+		t.Fatal(err)
+	}
+	wantStreak(t, "after a rename", f.streak(t, f.childID), 2, false, false)
+	f.enableStreaks(t, false)
+	if got := f.streak(t, f.childID); got != nil {
+		t.Errorf("turned off: streak = %v, want none", got)
 	}
 }

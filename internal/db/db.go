@@ -89,6 +89,11 @@ func migrate(db *sql.DB) error {
 			return fmt.Errorf("add families.time_zone: %w", err)
 		}
 	}
+	if !familyCols["streaks_enabled"] {
+		if _, err := db.Exec(`ALTER TABLE families ADD COLUMN streaks_enabled INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("add families.streaks_enabled: %w", err)
+		}
+	}
 
 	pushCols, err := columnSet(db, "push_subscriptions")
 	if err != nil {

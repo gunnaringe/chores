@@ -38,6 +38,8 @@ const TRANSLATIONS = {
     "family.timeZoneHeading": "Time zone",
     "family.timeZoneHint": "Decides when the family’s day starts and ends: which day chores are ticked off for, and what counts as earned today. Shared by every device and the kiosk.",
     "family.timeZoneUnset": "Not set (UTC)",
+    "family.streaks": "Show days in a row",
+    "family.streaksHint": "Shows how many days in a row each child has done all their must-do chores. Shared by every device and the kiosk.",
     "family.renameRequired": "Family name is required",
 
     "userPicker.whoIsUsing": "Who's using the app right now?",
@@ -438,6 +440,8 @@ const TRANSLATIONS = {
     "family.timeZoneHeading": "Tidssone",
     "family.timeZoneHint": "Bestemmer når familiens dag begynner og slutter: hvilken dag oppgaver hukes av for, og hva som regnes som tjent i dag. Gjelder alle enheter og dashbordet.",
     "family.timeZoneUnset": "Ikke satt (UTC)",
+    "family.streaks": "Vis dager på rad",
+    "family.streaksHint": "Viser hvor mange dager på rad hvert barn har gjort alle «må gjøre»-oppgavene. Gjelder alle enheter og dashbordet.",
     "family.renameRequired": "Familienavn er påkrevd",
 
     "userPicker.whoIsUsing": "Hvem bruker appen nå?",
@@ -838,6 +842,8 @@ const TRANSLATIONS = {
     "family.timeZoneHeading": "Tidssone",
     "family.timeZoneHint": "Avgjer når dagen til familien byrjar og sluttar: kva dag oppgåver blir huka av for, og kva som blir rekna som tent i dag. Gjeld alle einingar og dashbordet.",
     "family.timeZoneUnset": "Ikkje sett (UTC)",
+    "family.streaks": "Vis dagar på rad",
+    "family.streaksHint": "Viser kor mange dagar på rad kvart barn har gjort alle «må gjere»-oppgåvene. Gjeld alle einingar og dashbordet.",
     "family.renameRequired": "Familienamn er påkravd",
 
     "userPicker.whoIsUsing": "Kven brukar appen no?",
@@ -1238,6 +1244,8 @@ const TRANSLATIONS = {
     "family.timeZoneHeading": "Tidszon",
     "family.timeZoneHint": "Avgör när familjens dag börjar och slutar: vilken dag sysslor bockas av för och vad som räknas som intjänat i dag. Gäller alla enheter och dashboarden.",
     "family.timeZoneUnset": "Inte inställd (UTC)",
+    "family.streaks": "Visa dagar i rad",
+    "family.streaksHint": "Visar hur många dagar i rad varje barn har gjort alla ”måste göra”-sysslor. Gäller alla enheter och dashboarden.",
     "family.renameRequired": "Familjenamn krävs",
 
     "userPicker.whoIsUsing": "Vem använder appen just nu?",

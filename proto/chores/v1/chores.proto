@@ -46,6 +46,8 @@ message Family {
   // earned-today and this-week figures. Empty means it was never set, and
   // the server then counts days in UTC.
   string time_zone = 4;
+  // Whether ChildSummary.streak is counted and shown. Off by default.
+  bool streaks_enabled = 5;
 }
 
 message User {
@@ -300,6 +302,7 @@ message ChildSummary {
   Money total_adjustments = 15;
   // Unset when the child has no goal. Progress is balance against its amount.
   SavingsGoal goal = 16;
+  // Unset unless Family.streaks_enabled.
   Streak streak = 17;
 }
 
@@ -394,6 +397,8 @@ message UpdateFamilyRequest {
   string name = 2;
   // IANA time zone name; see Family.time_zone.
   string time_zone = 3;
+  // See Family.streaks_enabled.
+  optional bool streaks_enabled = 4;
 }
 message UpdateFamilyResponse {
   Family family = 1;
