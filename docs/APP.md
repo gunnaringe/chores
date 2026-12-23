@@ -169,6 +169,8 @@ what they earned, how many must-dos they did, any extra chores, and a mark for
 how each day's must-dos went. Bonuses, deductions and payouts made that week
 are listed too, and this week also shows what the child is owed now. Arrows
 step back through earlier weeks, as far as the kept history covers whole ones.
+A child has the same card for their own week on their page, below the
+checklist and the savings goal.
 
 - It counts chores by the day they were due, like "earned this week".
 - A tick waiting for approval counts as done but not as earned.
@@ -215,8 +217,8 @@ login can't casually end up "being" a co-parent.
 
 A child gets two tabs, **Today** and **Settings**, and Today is the whole
 app for them: their own checklist, with what they've earned today, this
-week, and their current balance shown right above it, and their savings goal
-and any recent bonuses and deductions below. There's no separate
+week, and their current balance shown right above it, and their savings goal,
+their [week](#weekly-summary) and any recent bonuses and deductions below. There's no separate
 balance/payout page or family-member list for a child to get lost in —
 those are parent-only concerns, tucked into the Balance tab and the
 parent's own Settings page respectively.

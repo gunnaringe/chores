@@ -6,6 +6,7 @@ import { renderAdjustmentLine } from "./balance.js";
 import { renderGoalCard, renderGoalProgress } from "./goal.js";
 import { avatarHtml, el, escapeHtml, formatAmount, formatDateStr, formatSignedAmount, groupOccurrencesByClassification, isOptionalTask, taskIconHtml } from "./helpers.js";
 import { render, renderSwitcherChip } from "./shell.js";
+import { renderWeekCard } from "./week.js";
 import { setDashboardSelectedChildId } from "./dashboard.js";
 
 // ---- Today tab (parents): today's status per child, at a glance -----------------------------------------------------
@@ -256,6 +257,8 @@ export function renderChildTasksTab() {
   }
   wrap.appendChild(renderChildOccurrences());
   if (summary) wrap.appendChild(renderGoalCard(summary));
+  const week = renderWeekCard(state.userId);
+  if (week) wrap.appendChild(week);
   const adjustments = renderChildAdjustments();
   if (adjustments) wrap.appendChild(adjustments);
   return wrap;
