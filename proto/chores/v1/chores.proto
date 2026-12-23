@@ -264,6 +264,14 @@ message Adjustment {
   google.protobuf.Timestamp created_at = 6;
 }
 
+// Something a child is saving up for. One at a time. It only gives the
+// balance something to be measured against: no money is set aside, and
+// removing or reaching a goal moves none.
+message SavingsGoal {
+  string title = 1;
+  Money amount = 2;
+}
+
 message ChildSummary {
   // 2-5 and 7-8 were the *_cents int64 variants of the Money fields below.
   reserved 2, 3, 4, 5, 7, 8;
@@ -285,6 +293,8 @@ message ChildSummary {
   // Bonuses minus deductions; negative when more was deducted than given.
   // Not part of any earned_* figure.
   Money total_adjustments = 15;
+  // Unset when the child has no goal. Progress is balance against its amount.
+  SavingsGoal goal = 16;
 }
 
 // One calendar month's completed earnings for a single child. Recent
@@ -616,6 +626,24 @@ message DeleteAdjustmentRequest {
 }
 message DeleteAdjustmentResponse {}
 
+// Sets the child's goal, replacing any they had. The child themselves or a
+// parent.
+message SetSavingsGoalRequest {
+  string child_id = 1;
+  string title = 2;
+  Money amount = 3;
+}
+message SetSavingsGoalResponse {
+  SavingsGoal goal = 1;
+}
+
+// Removes the child's goal, if they have one. The child themselves or a
+// parent.
+message DeleteSavingsGoalRequest {
+  string child_id = 1;
+}
+message DeleteSavingsGoalResponse {}
+
 // ---- Membership and invitations -------------------------------------------
 
 // One family a login identity is bound to as a specific family member.
@@ -851,6 +879,9 @@ service ChoresService {
   rpc CreateAdjustment(CreateAdjustmentRequest) returns (CreateAdjustmentResponse);
   rpc ListAdjustments(ListAdjustmentsRequest) returns (ListAdjustmentsResponse);
   rpc DeleteAdjustment(DeleteAdjustmentRequest) returns (DeleteAdjustmentResponse);
+
+  rpc SetSavingsGoal(SetSavingsGoalRequest) returns (SetSavingsGoalResponse);
+  rpc DeleteSavingsGoal(DeleteSavingsGoalRequest) returns (DeleteSavingsGoalResponse);
 
   rpc GetMyMembership(GetMyMembershipRequest) returns (GetMyMembershipResponse);
   rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);

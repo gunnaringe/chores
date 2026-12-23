@@ -124,6 +124,7 @@ you need:
 | `tasks.js` | Tasks tab: task list, add/edit sheet, icon search |
 | `history.js` | History tab |
 | `balance.js` | Balance tab |
+| `goal.js` | savings goals: the card on a child's page, and the progress bar on Today and the kiosk |
 | `family.js` | family management inside Settings |
 | `settings.js` | Settings tab, kiosk dashboard key |
 | `apikeys.js` | the API keys page (personal access tokens), opened from Settings |

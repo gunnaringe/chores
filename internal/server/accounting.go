@@ -185,6 +185,19 @@ func (s *Server) computeSummaries(ctx context.Context, children []*v1.User, fami
 		return nil, err
 	}
 
+	goals := make(map[string]*v1.SavingsGoal)
+	if err := each(func(rows *sql.Rows) error {
+		var title string
+		var amount int64
+		if err := rows.Scan(&id, &title, &amount); err != nil {
+			return err
+		}
+		goals[id] = &v1.SavingsGoal{Title: title, Amount: money(amount)}
+		return nil
+	}, `SELECT child_id, title, amount_cents FROM savings_goals WHERE `+in, ids...); err != nil {
+		return nil, err
+	}
+
 	summaries := make([]*v1.ChildSummary, 0, len(children))
 	for _, child := range children {
 		f := byChild[child.Id]
@@ -198,6 +211,7 @@ func (s *Server) computeSummaries(ctx context.Context, children []*v1.User, fami
 			TotalPaidOut:     money(f.paidOut),
 			TotalAdjustments: money(f.adjusted),
 			Balance:          money(totalEarned + f.adjusted - f.paidOut),
+			Goal:             goals[child.Id],
 		}
 		if f.lastPayoutAt.Valid {
 			t, err := parseTime(f.lastPayoutAt.String)

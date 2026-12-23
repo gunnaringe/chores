@@ -32,6 +32,7 @@ self-hosting it removed the one place visitors' IP addresses went to Google.
   - [The parent view](#the-parent-view)
   - [The child view](#the-child-view)
   - [Balance, payouts, bonuses and deductions](#balance-payouts-bonuses-and-deductions)
+  - [Savings goals](#savings-goals)
   - [Which day it is](#which-day-it-is)
   - [Multiple families](#multiple-families)
   - [Auto-refresh and the Settings page](#auto-refresh-and-the-settings-page)
@@ -196,8 +197,8 @@ login can't casually end up "being" a co-parent.
 
 A child gets two tabs, **Today** and **Settings**, and Today is the whole
 app for them: their own checklist, with what they've earned today, this
-week, and their current balance shown right above it, and any recent bonuses
-and deductions below. There's no separate
+week, and their current balance shown right above it, and their savings goal
+and any recent bonuses and deductions below. There's no separate
 balance/payout page or family-member list for a child to get lost in —
 those are parent-only concerns, tucked into the Balance tab and the
 parent's own Settings page respectively.
@@ -230,6 +231,17 @@ The child sees their five latest bonuses and deductions, with the reasons, on
 their own page, and gets a push notification for a bonus. A deduction sends
 none: that's news to give in person. The kiosk shows only the resulting
 balance, never the reasons.
+
+### Savings goals
+
+A child can have one savings goal at a time: what they're saving for and what
+it costs. They set, change and remove it on their own page, and a parent can
+do it for them by switching to their view. A progress bar compares the
+balance with the goal there, on the parents' Today tab and on the kiosk, which
+therefore also shows the goal's name.
+
+No money is set aside. The bar follows the balance, so a payout or a
+deduction moves it back, and reaching or removing a goal changes nothing else.
 
 ### Which day it is
 
@@ -699,7 +711,7 @@ family it belongs to, but only for the permissions the key was created with:
 | Read | every `List*`/`Get*` RPC and `GetMyMembership` |
 | Tick off tasks | `CompleteTask`, `UncompleteTask` |
 | Manage tasks | `CreateTask`, `UpdateTask`, `DeleteTask` |
-| Manage children | `CreateUser`, `RemoveChild` |
+| Manage children | `CreateUser`, `RemoveChild`, `SetSavingsGoal`, `DeleteSavingsGoal` |
 | Payouts | `CreatePayout`, `DeletePayout`, `CreateAdjustment`, `DeleteAdjustment` |
 | Family admin | creating, renaming and deleting families, the kiosk key, invitations, `UpdateUser`, `LeaveFamily` |
 

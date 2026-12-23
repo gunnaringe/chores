@@ -3,6 +3,7 @@
 
 import { state, tickOccurrence } from "./state.js";
 import { renderAdjustmentLine } from "./balance.js";
+import { renderGoalCard, renderGoalProgress } from "./goal.js";
 import { avatarHtml, el, escapeHtml, formatAmount, formatSignedAmount, groupOccurrencesByClassification, isOptionalTask, taskIconHtml } from "./helpers.js";
 import { render, renderSwitcherChip } from "./shell.js";
 import { setDashboardSelectedChildId } from "./dashboard.js";
@@ -121,6 +122,8 @@ export function renderChildCard(s, opts) {
       <div class="stat"><div class="value">${formatAmount(s.balance)}</div><div class="label">${escapeHtml(t("accounting.balanceOwed"))}</div></div>
     </div>
   `));
+  const goal = renderGoalProgress(s);
+  if (goal) card.appendChild(goal);
   return card;
 }
 
@@ -162,6 +165,7 @@ export function renderChildTasksTab() {
     `));
   }
   wrap.appendChild(renderChildOccurrences());
+  if (summary) wrap.appendChild(renderGoalCard(summary));
   const adjustments = renderChildAdjustments();
   if (adjustments) wrap.appendChild(adjustments);
   return wrap;
