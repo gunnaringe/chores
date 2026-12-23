@@ -268,5 +268,12 @@ func (s *Server) checkCompletionDate(ctx context.Context, task *v1.Task, childID
 	if err != nil || !ok {
 		return notDue
 	}
+	mine, err := turnFunc(task, spec, due)
+	if err != nil {
+		return connect.NewError(connect.CodeInternal, err)
+	}
+	if !mine(childID, dueDate) {
+		return connect.NewError(connect.CodeInvalidArgument, errors.New("it is another child's turn on due_date"))
+	}
 	return nil
 }

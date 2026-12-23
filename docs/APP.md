@@ -32,6 +32,7 @@ self-hosting it removed the one place visitors' IP addresses went to Google.
   - [The parent view](#the-parent-view)
   - [The child view](#the-child-view)
   - [Catching up on yesterday](#catching-up-on-yesterday)
+  - [Taking turns](#taking-turns)
   - [Parent approval](#parent-approval)
   - [Streaks](#streaks)
   - [Balance, payouts, bonuses and deductions](#balance-payouts-bonuses-and-deductions)
@@ -215,6 +216,25 @@ count toward the balance, and toward the week they were due in, but not as
 earned today. One ticked off late stays in the list until midnight so a wrong
 tap can be undone. A chore whose task was deleted, or moved to another child,
 since yesterday isn't offered (`TaskOccurrence.closed`).
+
+### Taking turns
+
+A repeating chore given to more than one child can go round between them
+instead of being everyone's (`Task.rotation`): the next child **each time**
+it's due, or the next one **each week**, from Monday. The editor also asks
+whose turn it is now. Only the child whose turn it is sees the chore, and
+only they can have it ticked off.
+
+- A week the chore isn't due in uses up nobody's turn, so one that repeats
+  every other week still alternates between two children.
+- An edit keeps whose turn it is, unless it changes that. When the child who
+  has the turn is taken off the chore or removed from the family, it passes to
+  the next one.
+- Past days stay with the child who had them, whatever changes later.
+- The turn follows the calendar: a missed turn isn't carried over, and turns
+  go on counting while a chore is paused.
+- Turns are worked out from the schedule and `tasks.rotation_from`, not
+  stored (`internal/server/rotation.go`).
 
 ### Parent approval
 

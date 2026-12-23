@@ -143,6 +143,17 @@ enum TaskClassification {
   TASK_CLASSIFICATION_OPTIONAL = 2;
 }
 
+// How several assigned children share a task.
+enum TaskRotation {
+  // Everyone: each child gets their own occurrence every time it's due.
+  TASK_ROTATION_UNSPECIFIED = 0;
+  // One child at a time, the next one each time it's due.
+  TASK_ROTATION_EACH_TIME = 1;
+  // One child at a time, the next one each week (from Monday) it's due in. A
+  // week it isn't due at all uses up nobody's turn.
+  TASK_ROTATION_WEEKLY = 2;
+}
+
 message Task {
   // 5 was price_cents (int64), superseded by `price`.
   // 6 was schedule (a raw cron string), 11-14 were repeat_mode,
@@ -176,6 +187,14 @@ message Task {
   // A tick by anyone but a parent only claims the chore is done; it earns
   // nothing until a parent completes it. See TaskOccurrence.claimed_at.
   bool needs_approval = 19;
+  // With a rotation, child_ids is the order they take turns in, and
+  // child_ids[0] had the turn on the first due date from rotation_from
+  // (YYYY-MM-DD, set by the server).
+  TaskRotation rotation = 20;
+  string rotation_from = 21;
+  // Whose turn it is today or, when it isn't due today, the next time it is.
+  // Empty without a rotation.
+  string turn_child_id = 22;
 }
 
 // One instance of a task, for one child, on one calendar date — the single
@@ -485,6 +504,8 @@ message CreateTaskRequest {
   Schedule schedule = 14;
   // See Task.needs_approval.
   bool needs_approval = 15;
+  // With a rotation, the first of child_ids starts.
+  TaskRotation rotation = 16;
 }
 message CreateTaskResponse {
   Task task = 1;
@@ -510,6 +531,11 @@ message UpdateTaskRequest {
   // See Task.needs_approval. Unset leaves it unchanged, so a client from
   // before it existed can't turn it off by editing something else.
   optional bool needs_approval = 16;
+  // Unset leaves it unchanged, like needs_approval.
+  optional TaskRotation rotation = 17;
+  // Gives the turn to this child, one of child_ids. Empty keeps whose turn
+  // it is, or passes it on when that child is no longer assigned.
+  string turn_child_id = 18;
 }
 message UpdateTaskResponse {
   Task task = 1;

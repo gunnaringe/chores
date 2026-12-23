@@ -199,6 +199,30 @@ func (s Spec) DatesBetween(start, end time.Time) ([]time.Time, error) {
 	return dates, nil
 }
 
+// Turns numbers the turns of a chore that children take in turn, for every
+// date the Spec is due on from start to end. The first due date is turn 0.
+// The number goes up with each due date or, with weekly set, with each week
+// (from Monday) that has one. Counting due weeks rather than calendar weeks
+// is what makes an every-other-week chore alternate between two children.
+func (s Spec) Turns(start, end time.Time, weekly bool) (map[string]int, error) {
+	dates, err := s.DatesBetween(start, end)
+	if err != nil {
+		return nil, err
+	}
+	turns := make(map[string]int, len(dates))
+	turn := -1
+	var lastMonday time.Time
+	for _, d := range dates {
+		monday := d.AddDate(0, 0, -(int(d.Weekday())+6)%7)
+		if !weekly || !monday.Equal(lastMonday) {
+			turn++
+		}
+		lastMonday = monday
+		turns[FormatDate(d)] = turn
+	}
+	return turns, nil
+}
+
 func containsInt(list []int, v int) bool {
 	for _, x := range list {
 		if x == v {
