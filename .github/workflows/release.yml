@@ -14,7 +14,15 @@ permissions:
 
 jobs:
   binaries:
-    if: github.event.workflow_run.conclusion == 'success'
+    # Publishing deletes and recreates one release, so two runs at once (PRs
+    # merged seconds apart) delete it under each other's uploads. They take
+    # turns, and a waiting run is cancelled when another arrives, so only the
+    # newest commit on main may queue: github.sha is main's tip when this run
+    # started, while head_sha is the commit CI tested.
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha
+    concurrency:
+      group: release-binaries
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
