@@ -216,6 +216,15 @@ func (s *Server) checkCompletionDate(ctx context.Context, task *v1.Task, childID
 	if created, err := taskCreatedDate(task); err == nil && due.Before(created) {
 		return notDue
 	}
+	// With no stored row, a date from before the last edit wasn't this
+	// child's to do: see freezeOccurrences.
+	since, err := s.taskSinceByFamily(ctx, task.GetFamilyId())
+	if err != nil {
+		return connect.NewError(connect.CodeInternal, err)
+	}
+	if dueDate < since[task.GetId()].derivedFrom {
+		return notDue
+	}
 	spec, err := specFromSchedule(task.GetSchedule(), nowUTC())
 	if err != nil {
 		return notDue

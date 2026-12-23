@@ -198,6 +198,11 @@ func (s *Server) computeSummaries(ctx context.Context, children []*v1.User, fami
 		return nil, err
 	}
 
+	streaks, err := s.computeStreaks(ctx, children, familyToday)
+	if err != nil {
+		return nil, err
+	}
+
 	summaries := make([]*v1.ChildSummary, 0, len(children))
 	for _, child := range children {
 		f := byChild[child.Id]
@@ -212,6 +217,7 @@ func (s *Server) computeSummaries(ctx context.Context, children []*v1.User, fami
 			TotalAdjustments: money(f.adjusted),
 			Balance:          money(totalEarned + f.adjusted - f.paidOut),
 			Goal:             goals[child.Id],
+			Streak:           streaks[child.Id],
 		}
 		if f.lastPayoutAt.Valid {
 			t, err := parseTime(f.lastPayoutAt.String)

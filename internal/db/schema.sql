@@ -74,7 +74,14 @@ CREATE TABLE IF NOT EXISTS tasks (
     -- schedule stays available to reconstruct past occurrences that were
     -- never completed. A deleted task generates no occurrences from this
     -- date onward. See the Task.deleted_at proto comment.
-    deleted_at TEXT
+    deleted_at TEXT,
+    -- YYYY-MM-DD, '' = since it was created. The first date the task's
+    -- current schedule and assignments hold for. Dates before it exist only
+    -- as stored occurrences: see freezeOccurrences.
+    derived_from TEXT NOT NULL DEFAULT '',
+    -- YYYY-MM-DD, '' = always. The first date the chore was a must-do; one
+    -- missed before that doesn't break a streak.
+    mandatory_from TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_family ON tasks(family_id);
 

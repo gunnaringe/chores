@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	v1 "github.com/gunnaringe/chores/gen/chores/v1"
+	"github.com/gunnaringe/chores/internal/scheduling"
 )
 
 func dedupeStrings(ids []string) []string {
@@ -145,6 +146,11 @@ func (s *Server) CreateTask(ctx context.Context, req *connect.Request[v1.CreateT
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 
+	today, _, err := s.familyToday(ctx, s.ro, familyID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
 	id := newID()
 	now := nowUTC()
 	// One step: a task whose assignments didn't land is assigned to nobody,
@@ -152,10 +158,10 @@ func (s *Server) CreateTask(ctx context.Context, req *connect.Request[v1.CreateT
 	// except the parent's task list.
 	if err := s.inTx(ctx, func(q querier) error {
 		if _, err := q.ExecContext(ctx,
-			`INSERT INTO tasks (id, family_id, title, description, price_cents, schedule, active, created_at, icon_type, icon_value, repeat_mode, days_of_week, repeat_interval_weeks, start_date, classification)
-			 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO tasks (id, family_id, title, description, price_cents, schedule, active, created_at, icon_type, icon_value, repeat_mode, days_of_week, repeat_interval_weeks, start_date, classification, mandatory_from)
+			 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, familyID, title, req.Msg.GetDescription(), priceCents, spec.Cron, formatTime(now), iconType, iconValue,
-			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate, classificationDB,
+			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate, classificationDB, scheduling.FormatDate(today),
 		); err != nil {
 			return fmt.Errorf("create task: %w", err)
 		}
@@ -215,18 +221,28 @@ func (s *Server) UpdateTask(ctx context.Context, req *connect.Request[v1.UpdateT
 	// never pinned — would be a silent, permanent misstatement of what a
 	// child earned.
 	notFound := errors.New("task not found")
-	freeze := restatesHistory(existing, req.Msg)
+	// While paused there is nothing to freeze: pausing already did.
+	freeze := existing.GetActive() && restatesHistory(existing, req.Msg)
+	resuming := !existing.GetActive() && req.Msg.GetActive()
+	today, _, err := s.familyToday(ctx, s.ro, existing.FamilyId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	todayStr := scheduling.FormatDate(today)
 	err = s.inTx(ctx, func(q querier) error {
 		if freeze {
-			if err := s.freezeOccurrences(ctx, q, existing, nowUTC()); err != nil {
+			if err := s.freezeOccurrences(ctx, q, existing, today); err != nil {
 				return fmt.Errorf("freeze occurrences: %w", err)
 			}
 		}
 		res, err := q.ExecContext(ctx,
 			`UPDATE tasks SET title = ?, description = ?, price_cents = ?, schedule = ?, active = ?, icon_type = ?, icon_value = ?,
-			 repeat_mode = ?, days_of_week = ?, repeat_interval_weeks = ?, start_date = ?, classification = ? WHERE id = ? AND deleted_at IS NULL`,
+			 repeat_mode = ?, days_of_week = ?, repeat_interval_weeks = ?, start_date = ?,
+			 mandatory_from = CASE WHEN classification = ? THEN mandatory_from ELSE ? END, classification = ?,
+			 derived_from = CASE WHEN ? THEN ? ELSE derived_from END WHERE id = ? AND deleted_at IS NULL`,
 			req.Msg.GetTitle(), req.Msg.GetDescription(), priceCents, spec.Cron, req.Msg.GetActive(), iconType, iconValue,
-			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate, classificationDB, taskID,
+			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate,
+			classificationDB, todayStr, classificationDB, freeze || resuming, todayStr, taskID,
 		)
 		if err != nil {
 			return fmt.Errorf("update task: %w", err)

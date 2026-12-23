@@ -183,6 +183,14 @@ func migrate(db *sql.DB) error {
 			return fmt.Errorf("add tasks.deleted_at: %w", err)
 		}
 	}
+	for _, col := range []string{"derived_from", "mandatory_from"} {
+		if taskCols[col] {
+			continue
+		}
+		if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add tasks.%s: %w", col, err)
+		}
+	}
 
 	if err := migrateCompletionsToOccurrences(db); err != nil {
 		return fmt.Errorf("migrate task_completions to task_occurrences: %w", err)

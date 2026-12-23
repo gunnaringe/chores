@@ -60,13 +60,6 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid end_date: %w", err))
 	}
 
-	// Deleted tasks included: one still owns every occurrence it produced
-	// before it went, and its schedule is what reconstructs the ones nobody
-	// completed.
-	tasks, err := s.listTasksForOccurrences(ctx, familyID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
 	usersResp, err := s.ListUsers(ctx, connect.NewRequest(&v1.ListUsersRequest{FamilyId: familyID}))
 	if err != nil {
 		return nil, err
@@ -75,6 +68,73 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 	for _, u := range usersResp.Msg.GetUsers() {
 		childNames[u.GetId()] = u.GetName()
 	}
+	occurrences, err := s.expandOccurrences(ctx, familyID, childFilter, childNames, start, end)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	if search := strings.TrimSpace(req.Msg.GetSearch()); search != "" {
+		ls := strings.ToLower(search)
+		filtered := occurrences[:0]
+		for _, o := range occurrences {
+			if strings.Contains(strings.ToLower(o.GetTitle()), ls) || strings.Contains(strings.ToLower(o.GetChildName()), ls) {
+				filtered = append(filtered, o)
+			}
+		}
+		occurrences = filtered
+	}
+
+	sort.Slice(occurrences, func(i, j int) bool {
+		a, b := occurrences[i], occurrences[j]
+		if a.GetDueDate() != b.GetDueDate() {
+			return a.GetDueDate() > b.GetDueDate()
+		}
+		if a.GetTitle() != b.GetTitle() {
+			return a.GetTitle() < b.GetTitle()
+		}
+		return a.GetChildName() < b.GetChildName()
+	})
+
+	hasMore := false
+	if limit := int(req.Msg.GetLimit()); limit > 0 {
+		if limit > maxOccurrencesLimit {
+			limit = maxOccurrencesLimit
+		}
+		offset := int(req.Msg.GetOffset())
+		if offset < 0 {
+			offset = 0
+		}
+		if offset > len(occurrences) {
+			offset = len(occurrences)
+		}
+		sliceEnd := offset + limit
+		if sliceEnd < len(occurrences) {
+			hasMore = true
+		} else {
+			sliceEnd = len(occurrences)
+		}
+		occurrences = occurrences[offset:sliceEnd]
+	}
+
+	return connect.NewResponse(&v1.ListTaskOccurrencesResponse{Occurrences: occurrences, HasMore: hasMore}), nil
+}
+
+// expandOccurrences is every occurrence due between start and end, stored
+// and derived alike, in no particular order. childFilter limits it to one
+// child; childNames only labels them. Callers have established membership.
+func (s *Server) expandOccurrences(ctx context.Context, familyID, childFilter string, childNames map[string]string, start, end time.Time) ([]*v1.TaskOccurrence, error) {
+	startStr, endStr := scheduling.FormatDate(start), scheduling.FormatDate(end)
+	// Deleted tasks included: one still owns every occurrence it produced
+	// before it went, and its schedule is what reconstructs the ones nobody
+	// completed.
+	tasks, err := s.listTasksForOccurrences(ctx, familyID)
+	if err != nil {
+		return nil, err
+	}
+	since, err := s.taskSinceByFamily(ctx, familyID)
+	if err != nil {
+		return nil, err
+	}
 	tasksByID := make(map[string]*v1.Task, len(tasks))
 	for _, t := range tasks {
 		tasksByID[t.GetId()] = t
@@ -82,7 +142,7 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 
 	stored, err := s.listStoredOccurrences(ctx, familyID, startStr, endStr)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, err
 	}
 
 	now := nowUTC()
@@ -91,8 +151,8 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 	seen := make(map[string]bool, len(stored))
 	var occurrences []*v1.TaskOccurrence
 	for _, t := range tasks {
-		// A paused task generates nothing, past dates included. Unchanged
-		// behaviour, and it's also why DeleteTask leaves `active` alone.
+		// A paused task generates nothing; its past was stored when it was
+		// paused. It's also why DeleteTask leaves `active` alone.
 		if !t.GetActive() {
 			continue
 		}
@@ -117,6 +177,11 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 		expandStart := start
 		if created, err := taskCreatedDate(t); err == nil && created.After(expandStart) {
 			expandStart = created
+		}
+		// Nor from before its schedule and assignments were what they are
+		// now: UpdateTask stored what those dates held.
+		if from, err := scheduling.ParseDate(since[t.GetId()].derivedFrom); err == nil && from.After(expandStart) {
+			expandStart = from
 		}
 		dates, err := spec.DatesBetween(expandStart, expandEnd)
 		if err != nil {
@@ -171,50 +236,29 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 		o.Closed = t == nil || t.GetDeletedAt() != nil || !containsString(t.GetChildIds(), o.GetChildId())
 	}
 
-	if search := strings.TrimSpace(req.Msg.GetSearch()); search != "" {
-		ls := strings.ToLower(search)
-		filtered := occurrences[:0]
-		for _, o := range occurrences {
-			if strings.Contains(strings.ToLower(o.GetTitle()), ls) || strings.Contains(strings.ToLower(o.GetChildName()), ls) {
-				filtered = append(filtered, o)
-			}
-		}
-		occurrences = filtered
+	return occurrences, nil
+}
+
+// taskSince holds the dates parts of a task have been as they are now; see
+// the columns in schema.sql. ” sorts before every date.
+type taskSince struct{ derivedFrom, mandatoryFrom string }
+
+func (s *Server) taskSinceByFamily(ctx context.Context, familyID string) (map[string]taskSince, error) {
+	rows, err := s.ro.QueryContext(ctx, `SELECT id, derived_from, mandatory_from FROM tasks WHERE family_id = ?`, familyID)
+	if err != nil {
+		return nil, err
 	}
-
-	sort.Slice(occurrences, func(i, j int) bool {
-		a, b := occurrences[i], occurrences[j]
-		if a.GetDueDate() != b.GetDueDate() {
-			return a.GetDueDate() > b.GetDueDate()
+	defer rows.Close()
+	result := map[string]taskSince{}
+	for rows.Next() {
+		var id string
+		var t taskSince
+		if err := rows.Scan(&id, &t.derivedFrom, &t.mandatoryFrom); err != nil {
+			return nil, err
 		}
-		if a.GetTitle() != b.GetTitle() {
-			return a.GetTitle() < b.GetTitle()
-		}
-		return a.GetChildName() < b.GetChildName()
-	})
-
-	hasMore := false
-	if limit := int(req.Msg.GetLimit()); limit > 0 {
-		if limit > maxOccurrencesLimit {
-			limit = maxOccurrencesLimit
-		}
-		offset := int(req.Msg.GetOffset())
-		if offset < 0 {
-			offset = 0
-		}
-		if offset > len(occurrences) {
-			offset = len(occurrences)
-		}
-		sliceEnd := offset + limit
-		if sliceEnd < len(occurrences) {
-			hasMore = true
-		} else {
-			sliceEnd = len(occurrences)
-		}
-		occurrences = occurrences[offset:sliceEnd]
+		result[id] = t
 	}
-
-	return connect.NewResponse(&v1.ListTaskOccurrencesResponse{Occurrences: occurrences, HasMore: hasMore}), nil
+	return result, rows.Err()
 }
 
 // freezeOccurrences records, as rows, every occurrence this task has
@@ -228,7 +272,12 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 // restate what last month's missed chores were worth and when they were
 // due.
 //
-// Only dates strictly before today are frozen. Today and later still track
+// The caller then moves the task's derived_from to today, so the dates frozen
+// here are never derived again from what the task becomes: a chore handed to
+// another child was not theirs to miss last week, and one paused over a
+// holiday was not missed every day of it.
+//
+// Only dates strictly before today (the family's) are frozen. Today and later still track
 // the task, which is what you want: correcting a price this morning should
 // apply to this morning's chore, not just tomorrow's.
 //
@@ -236,8 +285,8 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 // none of the values an occurrence is derived from, so a deleted task's
 // past reconstructs correctly from the row that's still there — see
 // occurrenceCutoff.
-func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task, now time.Time) error {
-	spec, err := specFromSchedule(task.GetSchedule(), now)
+func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task, today time.Time) error {
+	spec, err := specFromSchedule(task.GetSchedule(), today)
 	if err != nil {
 		return nil // an unparseable schedule produced no occurrences to freeze
 	}
@@ -250,14 +299,10 @@ func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task
 	// carried in the ledger. This also keeps an edit to a long-lived task
 	// bounded: without it, repricing a three-year-old daily chore wrote a
 	// row per past day.
-	if cutoff, err := scheduling.ParseDate(retentionCutoff(now)); err == nil && cutoff.After(start) {
+	if cutoff, err := scheduling.ParseDate(retentionCutoff(today)); err == nil && cutoff.After(start) {
 		start = cutoff
 	}
-	end, err := scheduling.ParseDate(scheduling.FormatDate(now))
-	if err != nil {
-		return err
-	}
-	end = end.AddDate(0, 0, -1) // strictly before today
+	end := today.AddDate(0, 0, -1) // strictly before today
 	if end.Before(start) {
 		return nil
 	}
@@ -318,18 +363,19 @@ func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task
 // already-due occurrence renders as, and therefore whether the task's past
 // has to be frozen before it is applied.
 //
-// Only the fields an occurrence is derived from count. Pausing or resuming
-// a task changes `active`, which affects whether it comes due from here on
-// but says nothing about what it was worth or called last month — so a
-// pause writes nothing. That distinction matters in practice: freezing is
-// one row per past due date per assigned child, so doing it on every edit
-// would turn pausing a long-running daily chore into a thousand-row write
-// for no gain.
+// Only the fields an occurrence is derived from count: freezing is one row
+// per past due date per assigned child, so a rename shouldn't cost it.
 func restatesHistory(existing *v1.Task, req *v1.UpdateTaskRequest) bool {
 	// Title, description and icon are absent on purpose: those resolve
 	// from the task at read time now, so changing them reaches existing
 	// occurrences by design and there is nothing to pin first.
 	if existing.GetPrice().GetCents() != req.GetPrice().GetCents() {
+		return true
+	}
+	// A paused task derives nothing, so pausing would hide what was missed
+	// before it, and resuming would bring that back along with every day of
+	// the pause itself.
+	if !req.GetActive() {
 		return true
 	}
 	if !proto.Equal(existing.GetSchedule(), req.GetSchedule()) {
