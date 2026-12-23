@@ -188,7 +188,7 @@ func migrate(db *sql.DB) error {
 			return fmt.Errorf("add tasks.deleted_at: %w", err)
 		}
 	}
-	for _, col := range []string{"derived_from", "mandatory_from"} {
+	for _, col := range []string{"derived_from", "mandatory_from", "rotation", "rotation_from"} {
 		if taskCols[col] {
 			continue
 		}
@@ -200,6 +200,15 @@ func migrate(db *sql.DB) error {
 	if !taskCols["needs_approval"] {
 		if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN needs_approval INTEGER NOT NULL DEFAULT 0`); err != nil {
 			return fmt.Errorf("add tasks.needs_approval: %w", err)
+		}
+	}
+	assignmentCols, err := columnSet(db, "task_assignments")
+	if err != nil {
+		return err
+	}
+	if !assignmentCols["position"] {
+		if _, err := db.Exec(`ALTER TABLE task_assignments ADD COLUMN position INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("add task_assignments.position: %w", err)
 		}
 	}
 	occurrenceCols, err := columnSet(db, "task_occurrences")

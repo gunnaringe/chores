@@ -17,9 +17,9 @@ function backdateTasks(taskIds, createdAt, dbPath = DEFAULT_DB) {
   const db = new DatabaseSync(dbPath);
   try {
     db.exec("PRAGMA busy_timeout = 5000");
-    const stmt = db.prepare("UPDATE tasks SET created_at = ?, mandatory_from = '' WHERE id = ?");
+    const stmt = db.prepare("UPDATE tasks SET created_at = ?, mandatory_from = '', rotation_from = CASE rotation WHEN '' THEN '' ELSE substr(?, 1, 10) END WHERE id = ?");
     for (const id of taskIds) {
-      if (stmt.run(createdAt, id).changes !== 1) {
+      if (stmt.run(createdAt, createdAt, id).changes !== 1) {
         throw new Error(`task ${id} not found in ${dbPath}; pass --db (or CHORES_DB) if the server uses another database`);
       }
     }

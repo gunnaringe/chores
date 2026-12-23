@@ -177,12 +177,33 @@ func (s *Server) RemoveChild(ctx context.Context, req *connect.Request[v1.Remove
 	if err := s.requireParent(ctx, child.FamilyId); err != nil {
 		return nil, err
 	}
-	res, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, childID)
+	tasks, err := s.listTasksForOccurrences(ctx, child.FamilyId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	today, _, err := s.familyToday(ctx, s.ro, child.FamilyId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	notFound := errors.New("user not found")
+	err = s.inTx(ctx, func(q querier) error {
+		if err := s.leaveRotations(ctx, q, tasks, childID, today); err != nil {
+			return err
+		}
+		res, err := q.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, childID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return notFound
+		}
+		return nil
+	})
+	if errors.Is(err, notFound) {
+		return nil, connect.NewError(connect.CodeNotFound, notFound)
+	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("remove child: %w", err))
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("user not found"))
 	}
 	return connect.NewResponse(&v1.RemoveChildResponse{}), nil
 }

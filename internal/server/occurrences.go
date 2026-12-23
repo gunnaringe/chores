@@ -154,6 +154,8 @@ func (s *Server) expandOccurrences(ctx context.Context, familyID, childFilter st
 	// produced, so the second pass over stored rows only adds what it missed.
 	seen := make(map[string]bool, len(stored))
 	var occurrences []*v1.TaskOccurrence
+	// Whose turn a rotating task is, for deciding what's closed below.
+	turns := map[string]func(childID, date string) bool{}
 	for _, t := range tasks {
 		// A paused task generates nothing; its past was stored when it was
 		// paused. It's also why DeleteTask leaves `active` alone.
@@ -167,6 +169,11 @@ func (s *Server) expandOccurrences(ctx context.Context, familyID, childFilter st
 		// A deleted task stops generating the day it was deleted. Before
 		// that date it behaves exactly as it did while it existed, which is
 		// what keeps its history — completed and merely due alike — intact.
+		mine, err := turnFunc(t, spec, end)
+		if err != nil {
+			continue
+		}
+		turns[t.GetId()] = mine
 		expandEnd := end
 		if cutoff, ok := occurrenceCutoff(t); ok && cutoff.Before(expandEnd) {
 			expandEnd = cutoff
@@ -197,6 +204,9 @@ func (s *Server) expandOccurrences(ctx context.Context, familyID, childFilter st
 			}
 			for _, d := range dates {
 				dateStr := scheduling.FormatDate(d)
+				if !mine(childID, dateStr) {
+					continue
+				}
 				key := occurrenceKey(t.GetId(), childID, dateStr)
 				seen[key] = true
 				if occ, ok := stored[key]; ok {
@@ -239,7 +249,9 @@ func (s *Server) expandOccurrences(ctx context.Context, familyID, childFilter st
 		t := tasksByID[o.GetTaskId()]
 		// A claim can still be approved: the child did the work before the
 		// chore went away.
-		o.Closed = o.GetClaimedAt() == nil && (t == nil || t.GetDeletedAt() != nil || !containsString(t.GetChildIds(), o.GetChildId()))
+		o.Closed = o.GetClaimedAt() == nil && (t == nil || t.GetDeletedAt() != nil || !containsString(t.GetChildIds(), o.GetChildId()) ||
+			// Ticked and unticked before the turn was given to someone else.
+			(t.GetRotationFrom() != "" && o.GetDueDate() >= t.GetRotationFrom() && turns[t.GetId()] != nil && !turns[t.GetId()](o.GetChildId(), o.GetDueDate())))
 	}
 
 	return occurrences, nil
@@ -308,6 +320,15 @@ func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task
 	if cutoff, err := scheduling.ParseDate(retentionCutoff(today)); err == nil && cutoff.After(start) {
 		start = cutoff
 	}
+	// Nor anything before the last freeze. That one stored what those dates
+	// held, and today's schedule and children say nothing about them.
+	var derivedFrom string
+	if err := q.QueryRowContext(ctx, `SELECT derived_from FROM tasks WHERE id = ?`, task.GetId()).Scan(&derivedFrom); err != nil {
+		return err
+	}
+	if from, err := scheduling.ParseDate(derivedFrom); err == nil && from.After(start) {
+		start = from
+	}
 	end := today.AddDate(0, 0, -1) // strictly before today
 	if end.Before(start) {
 		return nil
@@ -318,6 +339,10 @@ func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task
 	dates, err := spec.DatesBetween(start, end)
 	if err != nil || len(dates) == 0 {
 		return nil
+	}
+	mine, err := turnFunc(task, spec, end)
+	if err != nil {
+		return err
 	}
 	// Batched: a daily task a year old freezes a few hundred rows per
 	// assigned child, and this runs inside a transaction holding the only
@@ -351,6 +376,9 @@ func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task
 
 	for _, childID := range task.GetChildIds() {
 		for _, d := range dates {
+			if !mine(childID, scheduling.FormatDate(d)) {
+				continue
+			}
 			args = append(args,
 				newID(), task.GetId(), childID, task.GetFamilyId(), scheduling.FormatDate(d),
 				task.GetPrice().GetCents(),

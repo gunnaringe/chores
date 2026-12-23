@@ -85,13 +85,19 @@ CREATE TABLE IF NOT EXISTS tasks (
     -- missed before that doesn't break a streak.
     mandatory_from TEXT NOT NULL DEFAULT '',
     -- A tick by anyone but a parent sets claimed_at, not completed_at.
-    needs_approval INTEGER NOT NULL DEFAULT 0
+    needs_approval INTEGER NOT NULL DEFAULT 0,
+    -- '' (every child), 'each_time' or 'weekly': see TaskRotation. Turns are
+    -- counted from rotation_from, starting with position 0.
+    rotation TEXT NOT NULL DEFAULT '',
+    rotation_from TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_family ON tasks(family_id);
 
 CREATE TABLE IF NOT EXISTS task_assignments (
     task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
     child_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- The order children take turns in.
+    position INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (task_id, child_id)
 );
 CREATE INDEX IF NOT EXISTS idx_task_assignments_child ON task_assignments(child_id);
