@@ -2,7 +2,7 @@
 // family data from the API, and the background auto-refresh.
 
 import { call } from "./api.js";
-import { deviceTimeZone, mondayOfWeekStr, setFamilyTimeZone, todayStr } from "./helpers.js";
+import { dateStrOf, dayBeforeStr, deviceTimeZone, mondayOfWeekStr, setFamilyTimeZone, todayStr } from "./helpers.js";
 import { render } from "./shell.js";
 import { loadDashboardData } from "./dashboard.js";
 
@@ -18,6 +18,7 @@ export const state = {
   occurrences: [],
   summaries: [],
   payouts: [],
+  catchUp: [], // yesterday's chores still open, or ticked off today; see setLoadedOccurrences()
   adjustments: [], // bonuses (positive) and deductions (negative); a child gets only their own
   error: null,
   auth: null,
@@ -123,22 +124,27 @@ export async function withError(fn) {
 const pendingTicks = new Map(); // tickKey -> { done, sent }
 const tickKey = (o) => `${o.taskId}|${o.childId}|${o.dueDate}`;
 
-// Sets one occurrence of today's done or not, and moves its amount in or out
-// of the child's figures shown next to it. completedAt only needs to be
+// Sets one occurrence of today's or yesterday's done or not, and moves its
+// amount in or out of the child's figures shown next to it. Those go by the
+// day a chore was due, so one from yesterday is never "earned today", and on
+// a Monday not "this week" either. completedAt only needs to be
 // truthy here; the reload that follows brings the real timestamp.
 function setDoneLocally(key, done) {
-  const occ = state.occurrences.find((o) => tickKey(o) === key);
+  const occ = [...state.occurrences, ...state.catchUp].find((o) => tickKey(o) === key);
   if (!occ || !!occ.completedAt === done) return;
   occ.completedAt = done ? new Date().toISOString() : undefined;
   const summary = state.summaries.find((s) => s.child.id === occ.childId);
   if (!summary) return;
   const cents = Number((occ.amount && occ.amount.cents) || 0) * (done ? 1 : -1);
-  for (const field of ["earnedToday", "earnedThisWeek", "balance"]) {
+  const fields = ["balance"];
+  if (occ.dueDate === loadedDay) fields.push("earnedToday");
+  if (occ.dueDate >= mondayOfWeekStr()) fields.push("earnedThisWeek");
+  for (const field of fields) {
     summary[field] = { cents: Number((summary[field] && summary[field].cents) || 0) + cents };
   }
 }
 
-export function applyPendingTicks() {
+function applyPendingTicks() {
   for (const [key, tick] of pendingTicks) setDoneLocally(key, tick.done);
 }
 
@@ -180,8 +186,18 @@ export function tickOccurrence(occ, done) {
 
 // The day the occurrences on screen were loaded for; see dayRolloverTick().
 let loadedDay = "";
-export function markDayLoaded(day) {
+
+// Takes a load of yesterday and today. Of yesterday it keeps what can still
+// be caught up on, plus what was ticked off today, so a chore stays where it
+// was tapped and a wrong tap can be undone until midnight.
+export function setLoadedOccurrences(day, occurrences) {
   loadedDay = day;
+  // A chore deleted today is still listed for today, but can't be ticked.
+  state.occurrences = occurrences.filter((o) => o.dueDate === day && (o.completedAt || !o.closed));
+  state.catchUp = occurrences.filter(
+    (o) => o.dueDate !== day && !o.closed && (!o.completedAt || dateStrOf(new Date(o.completedAt)) === day)
+  );
+  applyPendingTicks();
 }
 
 export async function loadAuth() {
@@ -225,13 +241,11 @@ export async function loadFamilyData() {
   const day = todayStr();
   const occResp = await call("ListTaskOccurrences", {
     familyId: state.familyId,
-    startDate: day,
+    startDate: dayBeforeStr(day),
     endDate: day,
   });
   state.summaries = summariesResp.summaries || [];
-  state.occurrences = occResp.occurrences || [];
-  applyPendingTicks();
-  markDayLoaded(day);
+  setLoadedOccurrences(day, occResp.occurrences || []);
 
   // Parent-only RPC — a bound child hitting it gets PermissionDenied, and
   // invitations aren't shown anywhere in the child view anyway.

@@ -982,7 +982,11 @@ type TaskOccurrence struct {
 	Classification TaskClassification `protobuf:"varint,12,opt,name=classification,proto3,enum=chores.v1.TaskClassification" json:"classification,omitempty"`
 	// Unset while the occurrence is due but not completed — the single
 	// source of truth for whether it's done.
-	CompletedAt   *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	CompletedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	// CompleteTask would refuse this occurrence whoever asks, because its
+	// task has since been deleted or is no longer assigned to this child. It
+	// is history, not something to offer a tick for.
+	Closed        bool `protobuf:"varint,13,opt,name=closed,proto3" json:"closed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1099,6 +1103,13 @@ func (x *TaskOccurrence) GetCompletedAt() *timestamppb.Timestamp {
 		return x.CompletedAt
 	}
 	return nil
+}
+
+func (x *TaskOccurrence) GetClosed() bool {
+	if x != nil {
+		return x.Closed
+	}
+	return false
 }
 
 type Payout struct {
@@ -5943,7 +5954,7 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x05price\x18\x10 \x01(\v2\x10.chores.v1.MoneyR\x05price\x12/\n" +
 	"\bschedule\x18\x11 \x01(\v2\x13.chores.v1.ScheduleR\bschedule\x129\n" +
 	"\n" +
-	"deleted_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tdeletedAtJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0f\"\xb8\x03\n" +
+	"deleted_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tdeletedAtJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0f\"\xd0\x03\n" +
 	"\x0eTaskOccurrence\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tfamily_id\x18\x02 \x01(\tR\bfamilyId\x12\x17\n" +
@@ -5958,7 +5969,8 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"child_name\x18\n" +
 	" \x01(\tR\tchildName\x12E\n" +
 	"\x0eclassification\x18\f \x01(\x0e2\x1d.chores.v1.TaskClassificationR\x0eclassification\x12=\n" +
-	"\fcompleted_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vcompletedAt\"\xf0\x01\n" +
+	"\fcompleted_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vcompletedAt\x12\x16\n" +
+	"\x06closed\x18\r \x01(\bR\x06closed\"\xf0\x01\n" +
 	"\x06Payout\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bchild_id\x18\x02 \x01(\tR\achildId\x12\x1b\n" +

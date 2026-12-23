@@ -219,6 +219,9 @@ const TRANSLATIONS = {
     "today.canDo": "Can do",
     "today.allDone": "All done for today!",
     "today.mustDoDone": "Must-dos done!",
+    "today.fromYesterday": "From yesterday",
+    "today.catchUpLeft": "{count} left",
+    "today.catchUpDone": "All caught up",
 
     "childTasks.heading": "Today's tasks",
     "childTasks.empty": "No tasks scheduled for today.",
@@ -615,6 +618,9 @@ const TRANSLATIONS = {
     "today.canDo": "Kan gjøre",
     "today.allDone": "Alt er gjort i dag!",
     "today.mustDoDone": "Må gjøre er ferdig!",
+    "today.fromYesterday": "Fra i går",
+    "today.catchUpLeft": "{count} igjen",
+    "today.catchUpDone": "Alt er tatt igjen",
 
     "childTasks.heading": "Dagens oppgaver",
     "childTasks.empty": "Ingen oppgaver planlagt i dag.",
@@ -1011,6 +1017,9 @@ const TRANSLATIONS = {
     "today.canDo": "Kan gjere",
     "today.allDone": "Alt er gjort i dag!",
     "today.mustDoDone": "Må gjere er ferdig!",
+    "today.fromYesterday": "Frå i går",
+    "today.catchUpLeft": "{count} att",
+    "today.catchUpDone": "Alt er teke att",
 
     "childTasks.heading": "Dagens oppgåver",
     "childTasks.empty": "Ingen oppgåver planlagde i dag.",
@@ -1407,6 +1416,9 @@ const TRANSLATIONS = {
     "today.canDo": "Kan göra",
     "today.allDone": "Allt klart för idag!",
     "today.mustDoDone": "Måste göra är klart!",
+    "today.fromYesterday": "Från igår",
+    "today.catchUpLeft": "{count} kvar",
+    "today.catchUpDone": "Allt är ikapp",
 
     "childTasks.heading": "Dagens uppgifter",
     "childTasks.empty": "Inga uppgifter schemalagda idag.",

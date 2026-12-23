@@ -143,12 +143,15 @@ export function deviceTimeZone() {
   }
 }
 
-export const todayStr = () => {
+export const todayStr = () => dateStrOf(new Date());
+
+// The family's calendar day a moment falls on.
+export function dateStrOf(d) {
   if (familyTimeZone) {
     try {
       const parts = Object.fromEntries(
         new Intl.DateTimeFormat("en-US", { timeZone: familyTimeZone, year: "numeric", month: "2-digit", day: "2-digit" })
-          .formatToParts(new Date())
+          .formatToParts(d)
           .map((p) => [p.type, p.value])
       );
       return `${parts.year}-${parts.month}-${parts.day}`;
@@ -156,11 +159,10 @@ export const todayStr = () => {
       // A zone this browser doesn't know: fall back to the device's date.
     }
   }
-  const d = new Date();
   const tz = d.getTimezoneOffset();
   const local = new Date(d.getTime() - tz * 60000);
   return local.toISOString().slice(0, 10);
-};
+}
 
 // One day before a "YYYY-MM-DD" string, computed from its Y/M/D components
 // (not by parsing it as a Date, which would be UTC-midnight and risk an

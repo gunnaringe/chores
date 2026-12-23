@@ -31,6 +31,7 @@ self-hosting it removed the one place visitors' IP addresses went to Google.
   - [Repeat rules](#repeat-rules)
   - [The parent view](#the-parent-view)
   - [The child view](#the-child-view)
+  - [Catching up on yesterday](#catching-up-on-yesterday)
   - [Balance, payouts, bonuses and deductions](#balance-payouts-bonuses-and-deductions)
   - [Savings goals](#savings-goals)
   - [Which day it is](#which-day-it-is)
@@ -203,6 +204,16 @@ balance/payout page or family-member list for a child to get lost in —
 those are parent-only concerns, tucked into the Balance tab and the
 parent's own Settings page respectively.
 
+### Catching up on yesterday
+
+Chores due yesterday that nobody ticked off sit under today's list as a
+folded "From yesterday" line with the number left, on a child's own page, the
+parents' Today tab and the kiosk. Unfolded, they tick off like today's. They
+count toward the balance, and toward the week they were due in, but not as
+earned today. One ticked off late stays in the list until midnight so a wrong
+tap can be undone. A chore whose task was deleted, or moved to another child,
+since yesterday isn't offered (`TaskOccurrence.closed`).
+
 ### Balance, payouts, bonuses and deductions
 
 Balance tracks earnings in the last 7 days and the outstanding balance
@@ -259,7 +270,8 @@ the balance sums every completion it records:
 - Never after the family's today (with no zone set, one day after UTC's,
   so a family east of UTC can still tick off the first hours of its day).
 - Only a parent can tick or untick anything older than yesterday; a
-  child's login and the kiosk can't. Parents backfill from History.
+  child's login and the kiosk can't. Parents backfill from History, and
+  everyone can catch up on yesterday from Today (below).
 - Only a date the task is actually due: its schedule matches, it isn't
   paused, and it already existed. An occurrence already on record (a
   completion, or one frozen by a task edit) can always be ticked again.
