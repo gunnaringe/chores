@@ -1,10 +1,10 @@
 // The Today tab (parents, and the kiosk, which shows the same view) and a
 // child's own checklist — both built from renderOccurrenceRow().
 
-import { state, tickOccurrence } from "./state.js";
+import { isParent, isTicked, state, tickOccurrence } from "./state.js";
 import { renderAdjustmentLine } from "./balance.js";
 import { renderGoalCard, renderGoalProgress } from "./goal.js";
-import { avatarHtml, el, escapeHtml, formatAmount, formatSignedAmount, groupOccurrencesByClassification, isOptionalTask, taskIconHtml } from "./helpers.js";
+import { avatarHtml, el, escapeHtml, formatAmount, formatDateStr, formatSignedAmount, groupOccurrencesByClassification, isOptionalTask, taskIconHtml } from "./helpers.js";
 import { render, renderSwitcherChip } from "./shell.js";
 import { setDashboardSelectedChildId } from "./dashboard.js";
 
@@ -20,24 +20,30 @@ import { setDashboardSelectedChildId } from "./dashboard.js";
 // dimmed and struck through so what's left stands out at a glance.
 function renderOccurrenceRow(occ) {
   const done = !!occ.completedAt;
+  const waiting = !done && !!occ.claimedAt;
+  // Tapping a waiting one approves it for a parent and takes the tick back
+  // for a child or at the kiosk.
+  const approving = waiting && !state.dashboardMode && isParent();
+  const status = done ? "done" : waiting ? "waiting" : "todo";
+  const action = approving ? t("today.approve") : done || waiting ? t("childTasks.markNotDone") : t("childTasks.markDone");
   const row = el(`
     <div class="row occurrence-row${done ? " done" : ""}">
       <div class="task-row-main">
         ${taskIconHtml(occ)}
         <div class="task-row-text">
           <div class="task-title">${escapeHtml(occ.title)}</div>
-          <div class="task-meta">${formatAmount(occ.amount)}</div>
+          <div class="task-meta">${formatAmount(occ.amount)}${waiting ? ` · <span class="waiting-text">${escapeHtml(t("today.waiting"))}</span>` : ""}</div>
           ${occ.description ? `<div class="task-desc">${escapeHtml(occ.description)}</div>` : ""}
         </div>
       </div>
-      <button class="checkbtn ${done ? "done" : "todo"}" aria-pressed="${done}" title="${escapeHtml(done ? t("childTasks.markNotDone") : t("childTasks.markDone"))}"><span class="material-symbols-outlined">check</span></button>
+      <button class="checkbtn ${status}" aria-pressed="${done || waiting}" title="${escapeHtml(action)}"><span class="material-symbols-outlined">${waiting && !approving ? "hourglass_top" : "check"}</span></button>
     </div>
   `);
   const desc = row.querySelector(".task-desc");
   if (desc) {
     row.querySelector(".task-row-text").addEventListener("click", () => desc.classList.toggle("expanded"));
   }
-  row.querySelector("button").addEventListener("click", () => tickOccurrence(occ, !done));
+  row.querySelector("button").addEventListener("click", () => tickOccurrence(occ, status === "todo" || approving));
   return row;
 }
 
@@ -48,8 +54,8 @@ function renderOccurrenceRow(occ) {
 // there's nothing to celebrate yet).
 function allDoneBanner(occurrences) {
   const required = occurrences.filter((o) => !isOptionalTask(o));
-  const allDone = occurrences.length && occurrences.every((o) => o.completedAt);
-  if (!allDone && !(required.length && required.every((o) => o.completedAt))) return null;
+  const allDone = occurrences.length && occurrences.every(isTicked);
+  if (!allDone && !(required.length && required.every(isTicked))) return null;
   const text = allDone ? t("today.allDone") : t("today.mustDoDone");
   return el(`<div class="all-done-banner"><span class="material-symbols-outlined">celebration</span><span>${escapeHtml(text)}</span></div>`);
 }
@@ -62,7 +68,7 @@ function streakHtml(summary, todays) {
   const s = summary && summary.streak;
   if (!s) return ""; // not turned on for this family
   const required = todays.filter((o) => !isOptionalTask(o));
-  const today = required.length > 0 && required.every((o) => o.completedAt);
+  const today = required.length > 0 && required.every(isTicked);
   const count = (s.days || 0) - (s.includesToday ? 1 : 0) + (today ? 1 : 0);
   if (count < 2) return "";
   const text = t("today.streak", { count: s.atLeast ? `${count}+` : count });
@@ -99,7 +105,7 @@ export function resetTodayUiState() {
 function appendCatchUp(container, childId) {
   const items = state.catchUp.filter((o) => o.childId === childId);
   if (!items.length) return;
-  const left = items.filter((o) => !o.completedAt).length;
+  const left = items.filter((o) => !isTicked(o)).length;
   const open = catchUpOpen.has(childId);
   const toggle = el(`
     <button type="button" class="catch-up-toggle" aria-expanded="${open}">
@@ -126,7 +132,7 @@ function appendCatchUp(container, childId) {
 export function renderChildCard(s, opts) {
   opts = opts || {};
   const todays = state.occurrences.filter((o) => o.childId === s.child.id);
-  const doneCount = todays.filter((o) => o.completedAt).length;
+  const doneCount = todays.filter(isTicked).length;
   const metaText = todays.length ? t("today.progress", { done: doneCount, total: todays.length }) : t("childTasks.empty");
 
   const card = el(`<div class="card"></div>`);
@@ -179,6 +185,36 @@ export function renderChildCard(s, opts) {
   return card;
 }
 
+// Every tick waiting for the parent, from any day, so one from last week isn't
+// forgotten once it has left the children's cards. Not on the kiosk, which
+// can't approve and never loads the list.
+function renderApprovals() {
+  const waiting = state.awaiting.filter((o) => o.claimedAt);
+  if (!waiting.length) return null;
+  const card = el(`<div class="card approvals"><h2>${escapeHtml(t("today.approvalHeading"))}</h2></div>`);
+  waiting.forEach((occ) => {
+    const row = el(`
+      <div class="row">
+        <div class="task-row-main">
+          ${taskIconHtml(occ)}
+          <div class="task-row-text">
+            <div class="task-title">${escapeHtml(occ.title)}</div>
+            <div class="task-meta">${escapeHtml(occ.childName)} · ${escapeHtml(formatDateStr(occ.dueDate))} · ${formatAmount(occ.amount)}</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="secondary" data-action="decline">${escapeHtml(t("today.decline"))}</button>
+          <button type="button" data-action="approve">${escapeHtml(t("today.approve"))}</button>
+        </div>
+      </div>
+    `);
+    row.querySelector('[data-action="approve"]').addEventListener("click", () => tickOccurrence(occ, true));
+    row.querySelector('[data-action="decline"]').addEventListener("click", () => tickOccurrence(occ, false));
+    card.appendChild(row);
+  });
+  return card;
+}
+
 // summaries defaults to state.summaries (the parent's own Today tab); the
 // kiosk dashboard passes a filtered list instead, so the two never drift
 // into separate copies of the same card markup.
@@ -190,6 +226,8 @@ export function renderTodayTab(summaries) {
     return wrap;
   }
 
+  const approvals = renderApprovals();
+  if (approvals) wrap.appendChild(approvals);
   list.forEach((s) => wrap.appendChild(renderChildCard(s)));
 
   return wrap;

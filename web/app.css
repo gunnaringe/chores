@@ -1762,6 +1762,18 @@ label {
 @media (hover: hover) {
   .checkbtn.done:hover { background: var(--green); border-color: var(--green); }
 }
+/* Ticked, and waiting for a parent: amber, between empty and green. */
+.checkbtn.waiting {
+  background: var(--pill-mandatory-bg);
+  border-color: var(--pill-mandatory-fg);
+  color: var(--pill-mandatory-fg);
+}
+@media (hover: hover) {
+  .checkbtn.waiting:hover { background: var(--pill-mandatory-bg); border-color: var(--accent); }
+}
+.waiting-text { color: var(--pill-mandatory-fg); }
+.approvals .row { flex-wrap: wrap; gap: 8px; }
+.approvals .actions { margin-left: auto; }
 .checkbtn.todo {
   background: transparent;
   color: transparent;
