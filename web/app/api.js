@@ -24,6 +24,8 @@ const ERROR_KEYS_BY_MESSAGE = [
   ["you're the last parent in this family", "errors.lastParent"],
   ["invitation was already accepted", "errors.invitationUsed"],
   ["invalid schedule ", "errors.badSchedule"],
+  ["bonus is already paid out", "errors.bonusPaidOut"],
+  ["amount is too large", "errors.amountTooLarge"],
 ];
 
 const ERROR_KEYS_BY_CODE = {

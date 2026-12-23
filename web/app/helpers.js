@@ -55,6 +55,14 @@ export function formatAmount(m) {
   return formatMoney(m && m.cents);
 }
 
+// The same with its sign always shown, for a list where some entries add to
+// a balance and others take from it. The sign goes outside the currency
+// symbol: "−kr 20,00", not "kr −20,00".
+export function formatSignedAmount(m) {
+  const cents = Number((m && m.cents) || 0);
+  return `${cents < 0 ? "−" : "+"}${formatMoney(Math.abs(cents))}`;
+}
+
 // Appends "(symbol)" to a field label when a currency is set — used on the
 // two inputs where someone types an amount (task price, payout amount) so
 // they read consistently with however amounts are displayed elsewhere.

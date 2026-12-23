@@ -2,7 +2,8 @@
 // child's own checklist — both built from renderOccurrenceRow().
 
 import { state, tickOccurrence } from "./state.js";
-import { avatarHtml, el, escapeHtml, formatAmount, groupOccurrencesByClassification, isOptionalTask, taskIconHtml } from "./helpers.js";
+import { renderAdjustmentLine } from "./balance.js";
+import { avatarHtml, el, escapeHtml, formatAmount, formatSignedAmount, groupOccurrencesByClassification, isOptionalTask, taskIconHtml } from "./helpers.js";
 import { render, renderSwitcherChip } from "./shell.js";
 import { setDashboardSelectedChildId } from "./dashboard.js";
 
@@ -161,7 +162,21 @@ export function renderChildTasksTab() {
     `));
   }
   wrap.appendChild(renderChildOccurrences());
+  const adjustments = renderChildAdjustments();
+  if (adjustments) wrap.appendChild(adjustments);
   return wrap;
+}
+
+// The latest bonuses and deductions with the parent's reason, so a balance
+// that moved without a chore explains itself. A few, not the whole list:
+// this page is a checklist first.
+const CHILD_ADJUSTMENTS_SHOWN = 5;
+function renderChildAdjustments() {
+  const mine = state.adjustments.filter((a) => a.childId === state.userId).slice(0, CHILD_ADJUSTMENTS_SHOWN);
+  if (!mine.length) return null;
+  const card = el(`<div class="card"><h2>${escapeHtml(t("accounting.adjustmentsHeading"))}</h2></div>`);
+  mine.forEach((a) => card.appendChild(el(`<div class="row">${renderAdjustmentLine(a)}<strong>${formatSignedAmount(a.amount)}</strong></div>`)));
+  return card;
 }
 
 function renderChildOccurrences() {

@@ -32,7 +32,8 @@ const earnedClause = `SELECT COALESCE(SUM(amount_cents), 0) FROM task_occurrence
 	WHERE child_id = ? AND completed_at IS NOT NULL`
 
 // childBalanceCents is what the child is currently owed: everything they
-// have earned, less everything already paid out. Takes a querier so a payout
+// have earned, plus bonuses and minus deductions, less everything already
+// paid out. Takes a querier so a payout
 // can read it inside the same transaction that records against it.
 func (s *Server) childBalanceCents(ctx context.Context, q querier, childID string) (int64, error) {
 	earned, err := s.totalEarnedCents(ctx, q, childID)
@@ -45,7 +46,13 @@ func (s *Server) childBalanceCents(ctx context.Context, q querier, childID strin
 	).Scan(&paidOut); err != nil {
 		return 0, err
 	}
-	return earned - paidOut.Int64, nil
+	var adjusted int64
+	if err := q.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(amount_cents), 0) FROM adjustments WHERE child_id = ?`, childID,
+	).Scan(&adjusted); err != nil {
+		return 0, err
+	}
+	return earned + adjusted - paidOut.Int64, nil
 }
 
 // totalEarnedCents is everything a child has ever earned: what their
@@ -83,8 +90,8 @@ func (s *Server) computeSummaries(ctx context.Context, children []*v1.User, fami
 		return nil, nil
 	}
 	type figures struct {
-		earned, last7Days, today, thisWeek, carried, paidOut int64
-		lastPayoutAt                                         sql.NullString
+		earned, last7Days, today, thisWeek, carried, adjusted, paidOut int64
+		lastPayoutAt                                                   sql.NullString
 	}
 	byChild := make(map[string]*figures, len(children))
 	ids := make([]any, len(children))
@@ -167,6 +174,17 @@ func (s *Server) computeSummaries(ctx context.Context, children []*v1.User, fami
 		return nil, err
 	}
 
+	if err := each(func(rows *sql.Rows) error {
+		var adjusted int64
+		if err := rows.Scan(&id, &adjusted); err != nil {
+			return err
+		}
+		byChild[id].adjusted = adjusted
+		return nil
+	}, `SELECT child_id, SUM(amount_cents) FROM adjustments WHERE `+in+` GROUP BY child_id`, ids...); err != nil {
+		return nil, err
+	}
+
 	summaries := make([]*v1.ChildSummary, 0, len(children))
 	for _, child := range children {
 		f := byChild[child.Id]
@@ -178,7 +196,8 @@ func (s *Server) computeSummaries(ctx context.Context, children []*v1.User, fami
 			EarnedThisWeek:   money(f.thisWeek),
 			TotalEarned:      money(totalEarned),
 			TotalPaidOut:     money(f.paidOut),
-			Balance:          money(totalEarned - f.paidOut),
+			TotalAdjustments: money(f.adjusted),
+			Balance:          money(totalEarned + f.adjusted - f.paidOut),
 		}
 		if f.lastPayoutAt.Valid {
 			t, err := parseTime(f.lastPayoutAt.String)

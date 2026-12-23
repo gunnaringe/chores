@@ -106,6 +106,15 @@ const (
 	// ChoresServiceDeletePayoutProcedure is the fully-qualified name of the ChoresService's
 	// DeletePayout RPC.
 	ChoresServiceDeletePayoutProcedure = "/chores.v1.ChoresService/DeletePayout"
+	// ChoresServiceCreateAdjustmentProcedure is the fully-qualified name of the ChoresService's
+	// CreateAdjustment RPC.
+	ChoresServiceCreateAdjustmentProcedure = "/chores.v1.ChoresService/CreateAdjustment"
+	// ChoresServiceListAdjustmentsProcedure is the fully-qualified name of the ChoresService's
+	// ListAdjustments RPC.
+	ChoresServiceListAdjustmentsProcedure = "/chores.v1.ChoresService/ListAdjustments"
+	// ChoresServiceDeleteAdjustmentProcedure is the fully-qualified name of the ChoresService's
+	// DeleteAdjustment RPC.
+	ChoresServiceDeleteAdjustmentProcedure = "/chores.v1.ChoresService/DeleteAdjustment"
 	// ChoresServiceGetMyMembershipProcedure is the fully-qualified name of the ChoresService's
 	// GetMyMembership RPC.
 	ChoresServiceGetMyMembershipProcedure = "/chores.v1.ChoresService/GetMyMembership"
@@ -168,6 +177,9 @@ type ChoresServiceClient interface {
 	CreatePayout(context.Context, *connect.Request[v1.CreatePayoutRequest]) (*connect.Response[v1.CreatePayoutResponse], error)
 	ListPayouts(context.Context, *connect.Request[v1.ListPayoutsRequest]) (*connect.Response[v1.ListPayoutsResponse], error)
 	DeletePayout(context.Context, *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error)
+	CreateAdjustment(context.Context, *connect.Request[v1.CreateAdjustmentRequest]) (*connect.Response[v1.CreateAdjustmentResponse], error)
+	ListAdjustments(context.Context, *connect.Request[v1.ListAdjustmentsRequest]) (*connect.Response[v1.ListAdjustmentsResponse], error)
+	DeleteAdjustment(context.Context, *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error)
 	GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error)
 	CreateInvitation(context.Context, *connect.Request[v1.CreateInvitationRequest]) (*connect.Response[v1.CreateInvitationResponse], error)
 	ListInvitations(context.Context, *connect.Request[v1.ListInvitationsRequest]) (*connect.Response[v1.ListInvitationsResponse], error)
@@ -342,6 +354,24 @@ func NewChoresServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(choresServiceMethods.ByName("DeletePayout")),
 			connect.WithClientOptions(opts...),
 		),
+		createAdjustment: connect.NewClient[v1.CreateAdjustmentRequest, v1.CreateAdjustmentResponse](
+			httpClient,
+			baseURL+ChoresServiceCreateAdjustmentProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("CreateAdjustment")),
+			connect.WithClientOptions(opts...),
+		),
+		listAdjustments: connect.NewClient[v1.ListAdjustmentsRequest, v1.ListAdjustmentsResponse](
+			httpClient,
+			baseURL+ChoresServiceListAdjustmentsProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("ListAdjustments")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteAdjustment: connect.NewClient[v1.DeleteAdjustmentRequest, v1.DeleteAdjustmentResponse](
+			httpClient,
+			baseURL+ChoresServiceDeleteAdjustmentProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("DeleteAdjustment")),
+			connect.WithClientOptions(opts...),
+		),
 		getMyMembership: connect.NewClient[v1.GetMyMembershipRequest, v1.GetMyMembershipResponse](
 			httpClient,
 			baseURL+ChoresServiceGetMyMembershipProcedure,
@@ -438,6 +468,9 @@ type choresServiceClient struct {
 	createPayout              *connect.Client[v1.CreatePayoutRequest, v1.CreatePayoutResponse]
 	listPayouts               *connect.Client[v1.ListPayoutsRequest, v1.ListPayoutsResponse]
 	deletePayout              *connect.Client[v1.DeletePayoutRequest, v1.DeletePayoutResponse]
+	createAdjustment          *connect.Client[v1.CreateAdjustmentRequest, v1.CreateAdjustmentResponse]
+	listAdjustments           *connect.Client[v1.ListAdjustmentsRequest, v1.ListAdjustmentsResponse]
+	deleteAdjustment          *connect.Client[v1.DeleteAdjustmentRequest, v1.DeleteAdjustmentResponse]
 	getMyMembership           *connect.Client[v1.GetMyMembershipRequest, v1.GetMyMembershipResponse]
 	createInvitation          *connect.Client[v1.CreateInvitationRequest, v1.CreateInvitationResponse]
 	listInvitations           *connect.Client[v1.ListInvitationsRequest, v1.ListInvitationsResponse]
@@ -576,6 +609,21 @@ func (c *choresServiceClient) DeletePayout(ctx context.Context, req *connect.Req
 	return c.deletePayout.CallUnary(ctx, req)
 }
 
+// CreateAdjustment calls chores.v1.ChoresService.CreateAdjustment.
+func (c *choresServiceClient) CreateAdjustment(ctx context.Context, req *connect.Request[v1.CreateAdjustmentRequest]) (*connect.Response[v1.CreateAdjustmentResponse], error) {
+	return c.createAdjustment.CallUnary(ctx, req)
+}
+
+// ListAdjustments calls chores.v1.ChoresService.ListAdjustments.
+func (c *choresServiceClient) ListAdjustments(ctx context.Context, req *connect.Request[v1.ListAdjustmentsRequest]) (*connect.Response[v1.ListAdjustmentsResponse], error) {
+	return c.listAdjustments.CallUnary(ctx, req)
+}
+
+// DeleteAdjustment calls chores.v1.ChoresService.DeleteAdjustment.
+func (c *choresServiceClient) DeleteAdjustment(ctx context.Context, req *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error) {
+	return c.deleteAdjustment.CallUnary(ctx, req)
+}
+
 // GetMyMembership calls chores.v1.ChoresService.GetMyMembership.
 func (c *choresServiceClient) GetMyMembership(ctx context.Context, req *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error) {
 	return c.getMyMembership.CallUnary(ctx, req)
@@ -658,6 +706,9 @@ type ChoresServiceHandler interface {
 	CreatePayout(context.Context, *connect.Request[v1.CreatePayoutRequest]) (*connect.Response[v1.CreatePayoutResponse], error)
 	ListPayouts(context.Context, *connect.Request[v1.ListPayoutsRequest]) (*connect.Response[v1.ListPayoutsResponse], error)
 	DeletePayout(context.Context, *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error)
+	CreateAdjustment(context.Context, *connect.Request[v1.CreateAdjustmentRequest]) (*connect.Response[v1.CreateAdjustmentResponse], error)
+	ListAdjustments(context.Context, *connect.Request[v1.ListAdjustmentsRequest]) (*connect.Response[v1.ListAdjustmentsResponse], error)
+	DeleteAdjustment(context.Context, *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error)
 	GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error)
 	CreateInvitation(context.Context, *connect.Request[v1.CreateInvitationRequest]) (*connect.Response[v1.CreateInvitationResponse], error)
 	ListInvitations(context.Context, *connect.Request[v1.ListInvitationsRequest]) (*connect.Response[v1.ListInvitationsResponse], error)
@@ -828,6 +879,24 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(choresServiceMethods.ByName("DeletePayout")),
 		connect.WithHandlerOptions(opts...),
 	)
+	choresServiceCreateAdjustmentHandler := connect.NewUnaryHandler(
+		ChoresServiceCreateAdjustmentProcedure,
+		svc.CreateAdjustment,
+		connect.WithSchema(choresServiceMethods.ByName("CreateAdjustment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	choresServiceListAdjustmentsHandler := connect.NewUnaryHandler(
+		ChoresServiceListAdjustmentsProcedure,
+		svc.ListAdjustments,
+		connect.WithSchema(choresServiceMethods.ByName("ListAdjustments")),
+		connect.WithHandlerOptions(opts...),
+	)
+	choresServiceDeleteAdjustmentHandler := connect.NewUnaryHandler(
+		ChoresServiceDeleteAdjustmentProcedure,
+		svc.DeleteAdjustment,
+		connect.WithSchema(choresServiceMethods.ByName("DeleteAdjustment")),
+		connect.WithHandlerOptions(opts...),
+	)
 	choresServiceGetMyMembershipHandler := connect.NewUnaryHandler(
 		ChoresServiceGetMyMembershipProcedure,
 		svc.GetMyMembership,
@@ -946,6 +1015,12 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 			choresServiceListPayoutsHandler.ServeHTTP(w, r)
 		case ChoresServiceDeletePayoutProcedure:
 			choresServiceDeletePayoutHandler.ServeHTTP(w, r)
+		case ChoresServiceCreateAdjustmentProcedure:
+			choresServiceCreateAdjustmentHandler.ServeHTTP(w, r)
+		case ChoresServiceListAdjustmentsProcedure:
+			choresServiceListAdjustmentsHandler.ServeHTTP(w, r)
+		case ChoresServiceDeleteAdjustmentProcedure:
+			choresServiceDeleteAdjustmentHandler.ServeHTTP(w, r)
 		case ChoresServiceGetMyMembershipProcedure:
 			choresServiceGetMyMembershipHandler.ServeHTTP(w, r)
 		case ChoresServiceCreateInvitationProcedure:
@@ -1075,6 +1150,18 @@ func (UnimplementedChoresServiceHandler) ListPayouts(context.Context, *connect.R
 
 func (UnimplementedChoresServiceHandler) DeletePayout(context.Context, *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.DeletePayout is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) CreateAdjustment(context.Context, *connect.Request[v1.CreateAdjustmentRequest]) (*connect.Response[v1.CreateAdjustmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.CreateAdjustment is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) ListAdjustments(context.Context, *connect.Request[v1.ListAdjustmentsRequest]) (*connect.Response[v1.ListAdjustmentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.ListAdjustments is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) DeleteAdjustment(context.Context, *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.DeleteAdjustment is not implemented"))
 }
 
 func (UnimplementedChoresServiceHandler) GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error) {
