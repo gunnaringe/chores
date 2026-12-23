@@ -69,6 +69,40 @@ function appendOccurrenceSections(container, occurrences) {
   });
 }
 
+// Children whose "From yesterday" list is unfolded.
+const catchUpOpen = new Set();
+
+export function resetTodayUiState() {
+  catchUpOpen.clear();
+}
+
+// Yesterday's chores nobody ticked off, for a chore done late in the evening
+// or one that's fine to do a day late. Folded away: today's list is what the
+// page is for, and what was simply skipped yesterday shouldn't crowd it. One
+// day only, which is also as far back as the server lets a child or the
+// kiosk go; parents reach further from History.
+function appendCatchUp(container, childId) {
+  const items = state.catchUp.filter((o) => o.childId === childId);
+  if (!items.length) return;
+  const left = items.filter((o) => !o.completedAt).length;
+  const open = catchUpOpen.has(childId);
+  const toggle = el(`
+    <button type="button" class="catch-up-toggle" aria-expanded="${open}">
+      <span class="material-symbols-outlined">history</span>
+      <span class="catch-up-label">${escapeHtml(t("today.fromYesterday"))}</span>
+      <span class="catch-up-count">${escapeHtml(left ? t("today.catchUpLeft", { count: left }) : t("today.catchUpDone"))}</span>
+      <span class="material-symbols-outlined">${open ? "expand_less" : "expand_more"}</span>
+    </button>
+  `);
+  toggle.addEventListener("click", () => {
+    if (open) catchUpOpen.delete(childId);
+    else catchUpOpen.add(childId);
+    render();
+  });
+  container.appendChild(toggle);
+  if (open) items.forEach((occ) => container.appendChild(renderOccurrenceRow(occ)));
+}
+
 // One child's card: avatar + name (or, in the kiosk's single-child mode, a
 // switcher chip in that exact spot — see opts.switchOptions), today's
 // tasks, and the earned/owed stat strip. Extracted out of renderTodayTab so
@@ -115,6 +149,7 @@ export function renderChildCard(s, opts) {
   } else {
     appendOccurrenceSections(card, todays);
   }
+  appendCatchUp(card, s.child.id);
 
   card.appendChild(el(`
     <div class="grid-2 stat-strip">
@@ -188,8 +223,9 @@ function renderChildOccurrences() {
   const mine = state.occurrences.filter((o) => o.childId === state.userId);
   if (!mine.length) {
     card.appendChild(el(`<p class="empty">${escapeHtml(t("childTasks.empty"))}</p>`));
-    return card;
+  } else {
+    appendOccurrenceSections(card, mine);
   }
-  appendOccurrenceSections(card, mine);
+  appendCatchUp(card, state.userId);
   return card;
 }

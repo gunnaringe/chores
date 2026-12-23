@@ -1649,6 +1649,28 @@ label {
   margin-top: 6px;
 }
 
+/* Unfolds yesterday's leftover chores under today's list. */
+.catch-up-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.catch-up-toggle .material-symbols-outlined { flex: none; overflow: hidden; color: var(--muted); }
+.catch-up-label { flex: 1; min-width: 0; }
+.catch-up-count { flex: none; color: var(--muted); font-weight: 400; }
+@media (hover: hover) {
+  .catch-up-toggle:hover { background: var(--surface-sunken); }
+}
+
 /* History rows for occurrences that were due but never completed — dimmed
    so a glance at the list still reads as "mostly done things", with the
    pill above doing the explicit labeling. */

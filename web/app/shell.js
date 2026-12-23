@@ -5,7 +5,7 @@
 import { call } from "./api.js";
 import { currentUser, getHomeUserId, isParent, loadFamilyData, loadMembership, roleLabel, selectMembership, setUserId, state, withError } from "./state.js";
 import { CURRENCIES, avatarHtml, deviceTimeZone, el, escapeHtml, getCurrency, getTheme, setCurrency, setTheme } from "./helpers.js";
-import { renderChildTasksTab, renderTodayTab } from "./today.js";
+import { renderChildTasksTab, renderTodayTab, resetTodayUiState } from "./today.js";
 import { renderAddTaskFab, renderTaskSheet, renderTasksManagementTab, resetTasksUiState, taskSheetIsOpen } from "./tasks.js";
 import { renderHistoryTab, resetHistoryUiState } from "./history.js";
 import { renderAccountingTab, resetBalanceUiState } from "./balance.js";
@@ -146,6 +146,7 @@ function resetTransientUiState() {
   resetHistoryUiState();
   resetBalanceUiState();
   resetGoalUiState();
+  resetTodayUiState();
   resetFamilyUiState();
   resetApiKeysUiState();
 }

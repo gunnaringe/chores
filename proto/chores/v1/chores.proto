@@ -235,6 +235,11 @@ message TaskOccurrence {
   // Unset while the occurrence is due but not completed — the single
   // source of truth for whether it's done.
   google.protobuf.Timestamp completed_at = 11;
+
+  // CompleteTask would refuse this occurrence whoever asks, because its
+  // task has since been deleted or is no longer assigned to this child. It
+  // is history, not something to offer a tick for.
+  bool closed = 13;
 }
 
 message Payout {

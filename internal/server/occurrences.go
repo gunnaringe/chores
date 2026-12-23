@@ -166,6 +166,11 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 		occurrences = append(occurrences, occ)
 	}
 
+	for _, o := range occurrences {
+		t := tasksByID[o.GetTaskId()]
+		o.Closed = t == nil || t.GetDeletedAt() != nil || !containsString(t.GetChildIds(), o.GetChildId())
+	}
+
 	if search := strings.TrimSpace(req.Msg.GetSearch()); search != "" {
 		ls := strings.ToLower(search)
 		filtered := occurrences[:0]
