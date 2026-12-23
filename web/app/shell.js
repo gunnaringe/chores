@@ -9,6 +9,7 @@ import { renderChildTasksTab, renderTodayTab } from "./today.js";
 import { renderAddTaskFab, renderTaskSheet, renderTasksManagementTab, resetTasksUiState, taskSheetIsOpen } from "./tasks.js";
 import { renderHistoryTab, resetHistoryUiState } from "./history.js";
 import { renderAccountingTab, resetBalanceUiState } from "./balance.js";
+import { resetGoalUiState } from "./goal.js";
 import { resetFamilyUiState } from "./family.js";
 import { renderSettingsTab } from "./settings.js";
 import { apiKeysPageOpen, renderApiKeysPage, resetApiKeysUiState } from "./apikeys.js";
@@ -144,6 +145,7 @@ function resetTransientUiState() {
   resetTasksUiState();
   resetHistoryUiState();
   resetBalanceUiState();
+  resetGoalUiState();
   resetFamilyUiState();
   resetApiKeysUiState();
 }

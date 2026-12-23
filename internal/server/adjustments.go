@@ -12,7 +12,7 @@ import (
 	v1 "github.com/gunnaringe/chores/gen/chores/v1"
 )
 
-// maxAdjustmentCents is one million in any currency. A payout is bounded by
+// maxAdjustmentCents, also the limit for a savings goal, is one million in any currency. A payout is bounded by
 // the balance and a chore by how often it's due, but nothing else bounds a
 // bonus, and SQLite's SUM() fails outright on integer overflow: two absurd
 // bonuses would take down every balance in the family.

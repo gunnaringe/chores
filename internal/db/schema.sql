@@ -198,6 +198,15 @@ CREATE TABLE IF NOT EXISTS adjustments (
 CREATE INDEX IF NOT EXISTS idx_adjustments_child_amount ON adjustments(child_id, amount_cents);
 CREATE INDEX IF NOT EXISTS idx_adjustments_family ON adjustments(family_id, created_at);
 
+-- What a child is saving up for, one at a time. Compared with the balance to
+-- show progress, and never part of it.
+CREATE TABLE IF NOT EXISTS savings_goals (
+    child_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS invitations (
     id TEXT PRIMARY KEY,
     family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,

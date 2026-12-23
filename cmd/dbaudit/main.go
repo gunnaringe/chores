@@ -130,8 +130,10 @@ func reportCounts(db *sql.DB, s schemaShape) error {
 	fmt.Println("-- row counts --")
 	tables := []string{"families", "users", "tasks", "task_assignments", s.table,
 		"payouts", "invitations", "push_subscriptions", "app_settings"}
-	if adjustments, _ := tableExists(db, "adjustments"); adjustments {
-		tables = append(tables, "adjustments")
+	for _, newer := range []string{"adjustments", "savings_goals"} {
+		if ok, _ := tableExists(db, newer); ok {
+			tables = append(tables, newer)
+		}
 	}
 	if backup, _ := tableExists(db, "task_completions_backup_v1"); backup {
 		tables = append(tables, "task_completions_backup_v1")

@@ -78,6 +78,9 @@ var tokenMethodPermission = map[string]v1.TokenPermission{
 
 	"CreateUser":  v1.TokenPermission_TOKEN_PERMISSION_MANAGE_CHILDREN,
 	"RemoveChild": v1.TokenPermission_TOKEN_PERMISSION_MANAGE_CHILDREN,
+	// No money moves, so a goal is a detail about the child, not a payout.
+	"SetSavingsGoal":    v1.TokenPermission_TOKEN_PERMISSION_MANAGE_CHILDREN,
+	"DeleteSavingsGoal": v1.TokenPermission_TOKEN_PERMISSION_MANAGE_CHILDREN,
 
 	"CreatePayout": v1.TokenPermission_TOKEN_PERMISSION_PAYOUTS,
 	"DeletePayout": v1.TokenPermission_TOKEN_PERMISSION_PAYOUTS,

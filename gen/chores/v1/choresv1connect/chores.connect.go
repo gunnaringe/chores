@@ -115,6 +115,12 @@ const (
 	// ChoresServiceDeleteAdjustmentProcedure is the fully-qualified name of the ChoresService's
 	// DeleteAdjustment RPC.
 	ChoresServiceDeleteAdjustmentProcedure = "/chores.v1.ChoresService/DeleteAdjustment"
+	// ChoresServiceSetSavingsGoalProcedure is the fully-qualified name of the ChoresService's
+	// SetSavingsGoal RPC.
+	ChoresServiceSetSavingsGoalProcedure = "/chores.v1.ChoresService/SetSavingsGoal"
+	// ChoresServiceDeleteSavingsGoalProcedure is the fully-qualified name of the ChoresService's
+	// DeleteSavingsGoal RPC.
+	ChoresServiceDeleteSavingsGoalProcedure = "/chores.v1.ChoresService/DeleteSavingsGoal"
 	// ChoresServiceGetMyMembershipProcedure is the fully-qualified name of the ChoresService's
 	// GetMyMembership RPC.
 	ChoresServiceGetMyMembershipProcedure = "/chores.v1.ChoresService/GetMyMembership"
@@ -180,6 +186,8 @@ type ChoresServiceClient interface {
 	CreateAdjustment(context.Context, *connect.Request[v1.CreateAdjustmentRequest]) (*connect.Response[v1.CreateAdjustmentResponse], error)
 	ListAdjustments(context.Context, *connect.Request[v1.ListAdjustmentsRequest]) (*connect.Response[v1.ListAdjustmentsResponse], error)
 	DeleteAdjustment(context.Context, *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error)
+	SetSavingsGoal(context.Context, *connect.Request[v1.SetSavingsGoalRequest]) (*connect.Response[v1.SetSavingsGoalResponse], error)
+	DeleteSavingsGoal(context.Context, *connect.Request[v1.DeleteSavingsGoalRequest]) (*connect.Response[v1.DeleteSavingsGoalResponse], error)
 	GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error)
 	CreateInvitation(context.Context, *connect.Request[v1.CreateInvitationRequest]) (*connect.Response[v1.CreateInvitationResponse], error)
 	ListInvitations(context.Context, *connect.Request[v1.ListInvitationsRequest]) (*connect.Response[v1.ListInvitationsResponse], error)
@@ -372,6 +380,18 @@ func NewChoresServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(choresServiceMethods.ByName("DeleteAdjustment")),
 			connect.WithClientOptions(opts...),
 		),
+		setSavingsGoal: connect.NewClient[v1.SetSavingsGoalRequest, v1.SetSavingsGoalResponse](
+			httpClient,
+			baseURL+ChoresServiceSetSavingsGoalProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("SetSavingsGoal")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteSavingsGoal: connect.NewClient[v1.DeleteSavingsGoalRequest, v1.DeleteSavingsGoalResponse](
+			httpClient,
+			baseURL+ChoresServiceDeleteSavingsGoalProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("DeleteSavingsGoal")),
+			connect.WithClientOptions(opts...),
+		),
 		getMyMembership: connect.NewClient[v1.GetMyMembershipRequest, v1.GetMyMembershipResponse](
 			httpClient,
 			baseURL+ChoresServiceGetMyMembershipProcedure,
@@ -471,6 +491,8 @@ type choresServiceClient struct {
 	createAdjustment          *connect.Client[v1.CreateAdjustmentRequest, v1.CreateAdjustmentResponse]
 	listAdjustments           *connect.Client[v1.ListAdjustmentsRequest, v1.ListAdjustmentsResponse]
 	deleteAdjustment          *connect.Client[v1.DeleteAdjustmentRequest, v1.DeleteAdjustmentResponse]
+	setSavingsGoal            *connect.Client[v1.SetSavingsGoalRequest, v1.SetSavingsGoalResponse]
+	deleteSavingsGoal         *connect.Client[v1.DeleteSavingsGoalRequest, v1.DeleteSavingsGoalResponse]
 	getMyMembership           *connect.Client[v1.GetMyMembershipRequest, v1.GetMyMembershipResponse]
 	createInvitation          *connect.Client[v1.CreateInvitationRequest, v1.CreateInvitationResponse]
 	listInvitations           *connect.Client[v1.ListInvitationsRequest, v1.ListInvitationsResponse]
@@ -624,6 +646,16 @@ func (c *choresServiceClient) DeleteAdjustment(ctx context.Context, req *connect
 	return c.deleteAdjustment.CallUnary(ctx, req)
 }
 
+// SetSavingsGoal calls chores.v1.ChoresService.SetSavingsGoal.
+func (c *choresServiceClient) SetSavingsGoal(ctx context.Context, req *connect.Request[v1.SetSavingsGoalRequest]) (*connect.Response[v1.SetSavingsGoalResponse], error) {
+	return c.setSavingsGoal.CallUnary(ctx, req)
+}
+
+// DeleteSavingsGoal calls chores.v1.ChoresService.DeleteSavingsGoal.
+func (c *choresServiceClient) DeleteSavingsGoal(ctx context.Context, req *connect.Request[v1.DeleteSavingsGoalRequest]) (*connect.Response[v1.DeleteSavingsGoalResponse], error) {
+	return c.deleteSavingsGoal.CallUnary(ctx, req)
+}
+
 // GetMyMembership calls chores.v1.ChoresService.GetMyMembership.
 func (c *choresServiceClient) GetMyMembership(ctx context.Context, req *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error) {
 	return c.getMyMembership.CallUnary(ctx, req)
@@ -709,6 +741,8 @@ type ChoresServiceHandler interface {
 	CreateAdjustment(context.Context, *connect.Request[v1.CreateAdjustmentRequest]) (*connect.Response[v1.CreateAdjustmentResponse], error)
 	ListAdjustments(context.Context, *connect.Request[v1.ListAdjustmentsRequest]) (*connect.Response[v1.ListAdjustmentsResponse], error)
 	DeleteAdjustment(context.Context, *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error)
+	SetSavingsGoal(context.Context, *connect.Request[v1.SetSavingsGoalRequest]) (*connect.Response[v1.SetSavingsGoalResponse], error)
+	DeleteSavingsGoal(context.Context, *connect.Request[v1.DeleteSavingsGoalRequest]) (*connect.Response[v1.DeleteSavingsGoalResponse], error)
 	GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error)
 	CreateInvitation(context.Context, *connect.Request[v1.CreateInvitationRequest]) (*connect.Response[v1.CreateInvitationResponse], error)
 	ListInvitations(context.Context, *connect.Request[v1.ListInvitationsRequest]) (*connect.Response[v1.ListInvitationsResponse], error)
@@ -897,6 +931,18 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(choresServiceMethods.ByName("DeleteAdjustment")),
 		connect.WithHandlerOptions(opts...),
 	)
+	choresServiceSetSavingsGoalHandler := connect.NewUnaryHandler(
+		ChoresServiceSetSavingsGoalProcedure,
+		svc.SetSavingsGoal,
+		connect.WithSchema(choresServiceMethods.ByName("SetSavingsGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	choresServiceDeleteSavingsGoalHandler := connect.NewUnaryHandler(
+		ChoresServiceDeleteSavingsGoalProcedure,
+		svc.DeleteSavingsGoal,
+		connect.WithSchema(choresServiceMethods.ByName("DeleteSavingsGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
 	choresServiceGetMyMembershipHandler := connect.NewUnaryHandler(
 		ChoresServiceGetMyMembershipProcedure,
 		svc.GetMyMembership,
@@ -1021,6 +1067,10 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 			choresServiceListAdjustmentsHandler.ServeHTTP(w, r)
 		case ChoresServiceDeleteAdjustmentProcedure:
 			choresServiceDeleteAdjustmentHandler.ServeHTTP(w, r)
+		case ChoresServiceSetSavingsGoalProcedure:
+			choresServiceSetSavingsGoalHandler.ServeHTTP(w, r)
+		case ChoresServiceDeleteSavingsGoalProcedure:
+			choresServiceDeleteSavingsGoalHandler.ServeHTTP(w, r)
 		case ChoresServiceGetMyMembershipProcedure:
 			choresServiceGetMyMembershipHandler.ServeHTTP(w, r)
 		case ChoresServiceCreateInvitationProcedure:
@@ -1162,6 +1212,14 @@ func (UnimplementedChoresServiceHandler) ListAdjustments(context.Context, *conne
 
 func (UnimplementedChoresServiceHandler) DeleteAdjustment(context.Context, *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.DeleteAdjustment is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) SetSavingsGoal(context.Context, *connect.Request[v1.SetSavingsGoalRequest]) (*connect.Response[v1.SetSavingsGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.SetSavingsGoal is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) DeleteSavingsGoal(context.Context, *connect.Request[v1.DeleteSavingsGoalRequest]) (*connect.Response[v1.DeleteSavingsGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.DeleteSavingsGoal is not implemented"))
 }
 
 func (UnimplementedChoresServiceHandler) GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error) {

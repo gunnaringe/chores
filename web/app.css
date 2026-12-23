@@ -1679,6 +1679,23 @@ label {
   margin-top: 12px;
 }
 
+/* A savings goal: title and percentage over a bar. */
+.goal { margin-top: 14px; }
+.goal-head { display: flex; align-items: center; gap: 8px; }
+.goal-head .material-symbols-outlined { flex: none; overflow: hidden; color: var(--accent); }
+.goal-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.goal-percent { flex: none; color: var(--muted); }
+.goal-bar {
+  height: 10px;
+  margin: 8px 0 6px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--surface-sunken);
+}
+.goal-bar div { height: 100%; border-radius: 5px; background: var(--accent); }
+.goal.reached .goal-head .material-symbols-outlined { color: var(--green); }
+.goal.reached .goal-bar div { background: var(--green); }
+
 /* The big round tick that completes a task — sized as a proper thumb
    target, not a 32px dot. */
 .checkbtn {
