@@ -5,6 +5,7 @@ import { call } from "./api.js";
 import { loadFamilyData, state, withError } from "./state.js";
 import { classificationPillHtml, dayBeforeStr, el, escapeHtml, formatAmount, formatDateStr, mondayOfWeekStr, taskIconHtml, todayStr } from "./helpers.js";
 import { render, rerenderPreservingFocus } from "./shell.js";
+import { renderWeekCard, resetWeekUiState } from "./week.js";
 
 // ---- History tab (parents): today/yesterday/this week, with an
 // incrementally-loaded "later" bucket and a search box -----------------------------------------------------
@@ -99,6 +100,7 @@ function occurrenceKey(occ) {
 let confirmingToggleKey = null;
 
 export function resetHistoryUiState() {
+  resetWeekUiState();
   confirmingToggleKey = null;
 }
 
@@ -193,6 +195,10 @@ function renderHistoryGroup(heading, occurrences) {
 
 export function renderHistoryTab() {
   const wrap = el(`<div></div>`);
+
+  // A search is about finding one chore, so its results go straight below it.
+  const week = state.historySearchResults === null && renderWeekCard();
+  if (week) wrap.appendChild(week);
 
   const searchCard = el(`
     <div class="card" style="padding:12px 16px;">
