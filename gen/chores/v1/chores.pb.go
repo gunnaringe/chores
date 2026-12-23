@@ -355,9 +355,11 @@ type Family struct {
 	// family's day starts and ends: what "today" is for completing a chore,
 	// earned-today and this-week figures. Empty means it was never set, and
 	// the server then counts days in UTC.
-	TimeZone      string `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TimeZone string `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
+	// Whether ChildSummary.streak is counted and shown. Off by default.
+	StreaksEnabled bool `protobuf:"varint,5,opt,name=streaks_enabled,json=streaksEnabled,proto3" json:"streaks_enabled,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Family) Reset() {
@@ -416,6 +418,13 @@ func (x *Family) GetTimeZone() string {
 		return x.TimeZone
 	}
 	return ""
+}
+
+func (x *Family) GetStreaksEnabled() bool {
+	if x != nil {
+		return x.StreaksEnabled
+	}
+	return false
 }
 
 type User struct {
@@ -1367,8 +1376,9 @@ type ChildSummary struct {
 	// Not part of any earned_* figure.
 	TotalAdjustments *Money `protobuf:"bytes,15,opt,name=total_adjustments,json=totalAdjustments,proto3" json:"total_adjustments,omitempty"`
 	// Unset when the child has no goal. Progress is balance against its amount.
-	Goal          *SavingsGoal `protobuf:"bytes,16,opt,name=goal,proto3" json:"goal,omitempty"`
-	Streak        *Streak      `protobuf:"bytes,17,opt,name=streak,proto3" json:"streak,omitempty"`
+	Goal *SavingsGoal `protobuf:"bytes,16,opt,name=goal,proto3" json:"goal,omitempty"`
+	// Unset unless Family.streaks_enabled.
+	Streak        *Streak `protobuf:"bytes,17,opt,name=streak,proto3" json:"streak,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2159,9 +2169,11 @@ type UpdateFamilyRequest struct {
 	// Each field left empty is left unchanged; at least one must be set.
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// IANA time zone name; see Family.time_zone.
-	TimeZone      string `protobuf:"bytes,3,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TimeZone string `protobuf:"bytes,3,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
+	// See Family.streaks_enabled.
+	StreaksEnabled *bool `protobuf:"varint,4,opt,name=streaks_enabled,json=streaksEnabled,proto3,oneof" json:"streaks_enabled,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UpdateFamilyRequest) Reset() {
@@ -2213,6 +2225,13 @@ func (x *UpdateFamilyRequest) GetTimeZone() string {
 		return x.TimeZone
 	}
 	return ""
+}
+
+func (x *UpdateFamilyRequest) GetStreaksEnabled() bool {
+	if x != nil && x.StreaksEnabled != nil {
+		return *x.StreaksEnabled
+	}
+	return false
 }
 
 type UpdateFamilyResponse struct {
@@ -5980,13 +5999,14 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x05cents\x18\x01 \x01(\x03R\x05cents\"E\n" +
 	"\x04Icon\x12'\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x13.chores.v1.IconTypeR\x04type\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\x84\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\xad\x01\n" +
 	"\x06Family\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
 	"\n" +
 	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1b\n" +
-	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\"\xe0\x01\n" +
+	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\x12'\n" +
+	"\x0fstreaks_enabled\x18\x05 \x01(\bR\x0estreaksEnabled\"\xe0\x01\n" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tfamily_id\x18\x02 \x01(\tR\bfamilyId\x12\x12\n" +
@@ -6113,11 +6133,13 @@ const file_chores_v1_chores_proto_rawDesc = "" +
 	"\x18DisableDashboardResponse\"2\n" +
 	"\x13DeleteFamilyRequest\x12\x1b\n" +
 	"\tfamily_id\x18\x01 \x01(\tR\bfamilyId\"\x16\n" +
-	"\x14DeleteFamilyResponse\"c\n" +
+	"\x14DeleteFamilyResponse\"\xa5\x01\n" +
 	"\x13UpdateFamilyRequest\x12\x1b\n" +
 	"\tfamily_id\x18\x01 \x01(\tR\bfamilyId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
-	"\ttime_zone\x18\x03 \x01(\tR\btimeZone\"A\n" +
+	"\ttime_zone\x18\x03 \x01(\tR\btimeZone\x12,\n" +
+	"\x0fstreaks_enabled\x18\x04 \x01(\bH\x00R\x0estreaksEnabled\x88\x01\x01B\x12\n" +
+	"\x10_streaks_enabled\"A\n" +
 	"\x14UpdateFamilyResponse\x12)\n" +
 	"\x06family\x18\x01 \x01(\v2\x11.chores.v1.FamilyR\x06family\"m\n" +
 	"\x11CreateUserRequest\x12\x1b\n" +
@@ -6716,6 +6738,7 @@ func file_chores_v1_chores_proto_init() {
 		(*Schedule_Weekly)(nil),
 		(*Schedule_Cron)(nil),
 	}
+	file_chores_v1_chores_proto_msgTypes[28].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

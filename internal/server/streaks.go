@@ -14,8 +14,14 @@ import (
 // Worked out from the occurrences each time rather than kept as a counter:
 // a late tick, an untick or a parent's backfill then changes it by itself.
 // The price is that it reaches no further back than history does.
+//
+// Empty when the family hasn't turned streaks on.
 func (s *Server) computeStreaks(ctx context.Context, children []*v1.User, today time.Time) (map[string]*v1.Streak, error) {
 	familyID := children[0].GetFamilyId()
+	var enabled bool
+	if err := s.ro.QueryRowContext(ctx, `SELECT streaks_enabled FROM families WHERE id = ?`, familyID).Scan(&enabled); err != nil || !enabled {
+		return nil, err
+	}
 	childFilter := ""
 	if len(children) == 1 {
 		childFilter = children[0].GetId()

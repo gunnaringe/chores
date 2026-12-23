@@ -74,7 +74,7 @@ func (s *Server) ListFamilies(ctx context.Context, _ *connect.Request[v1.ListFam
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("login required"))
 	}
 	rows, err := s.ro.QueryContext(ctx,
-		`SELECT f.id, f.name, f.created_at, f.time_zone FROM families f
+		`SELECT f.id, f.name, f.created_at, f.time_zone, f.streaks_enabled FROM families f
 		 JOIN users u ON u.family_id = f.id
 		 WHERE u.auth_subject = ?
 		 ORDER BY f.created_at`,
@@ -89,7 +89,7 @@ func (s *Server) ListFamilies(ctx context.Context, _ *connect.Request[v1.ListFam
 	for rows.Next() {
 		var f v1.Family
 		var createdAt string
-		if err := rows.Scan(&f.Id, &f.Name, &createdAt, &f.TimeZone); err != nil {
+		if err := rows.Scan(&f.Id, &f.Name, &createdAt, &f.TimeZone, &f.StreaksEnabled); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 		t, err := parseTime(createdAt)
@@ -105,8 +105,8 @@ func (s *Server) ListFamilies(ctx context.Context, _ *connect.Request[v1.ListFam
 func (s *Server) getFamily(ctx context.Context, familyID string) (*v1.Family, error) {
 	var f v1.Family
 	var createdAt string
-	err := s.ro.QueryRowContext(ctx, `SELECT id, name, created_at, time_zone FROM families WHERE id = ?`, familyID).
-		Scan(&f.Id, &f.Name, &createdAt, &f.TimeZone)
+	err := s.ro.QueryRowContext(ctx, `SELECT id, name, created_at, time_zone, streaks_enabled FROM families WHERE id = ?`, familyID).
+		Scan(&f.Id, &f.Name, &createdAt, &f.TimeZone, &f.StreaksEnabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("family not found"))
 	}
@@ -146,8 +146,8 @@ func (s *Server) UpdateFamily(ctx context.Context, req *connect.Request[v1.Updat
 	familyID := req.Msg.GetFamilyId()
 	name := strings.TrimSpace(req.Msg.GetName())
 	timeZone := req.Msg.GetTimeZone()
-	if familyID == "" || (name == "" && timeZone == "") {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("family_id and a name or time_zone are required"))
+	if familyID == "" || (name == "" && timeZone == "" && req.Msg.StreaksEnabled == nil) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("family_id and a name, time_zone or streaks_enabled are required"))
 	}
 	if timeZone != "" {
 		if err := validateTimeZone(timeZone); err != nil {
@@ -157,11 +157,12 @@ func (s *Server) UpdateFamily(ctx context.Context, req *connect.Request[v1.Updat
 	if err := s.requireParent(ctx, familyID); err != nil {
 		return nil, err
 	}
-	// Empty means unchanged for both, so a client that only renames (as
+	// Unset means unchanged for each, so a client that only renames (as
 	// every client did before time_zone existed) never clears the zone.
 	if _, err := s.db.ExecContext(ctx,
-		`UPDATE families SET name = COALESCE(NULLIF(?, ''), name), time_zone = COALESCE(NULLIF(?, ''), time_zone) WHERE id = ?`,
-		name, timeZone, familyID,
+		`UPDATE families SET name = COALESCE(NULLIF(?, ''), name), time_zone = COALESCE(NULLIF(?, ''), time_zone),
+		 streaks_enabled = COALESCE(?, streaks_enabled) WHERE id = ?`,
+		name, timeZone, req.Msg.StreaksEnabled, familyID,
 	); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update family: %w", err))
 	}

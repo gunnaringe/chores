@@ -59,7 +59,8 @@ function allDoneBanner(occurrences) {
 // today's part of it is worked out from the list on screen, and the number
 // goes up as the last must-do is tapped.
 function streakHtml(summary, todays) {
-  const s = (summary && summary.streak) || {};
+  const s = summary && summary.streak;
+  if (!s) return ""; // not turned on for this family
   const required = todays.filter((o) => !isOptionalTask(o));
   const today = required.length > 0 && required.every((o) => o.completedAt);
   const count = (s.days || 0) - (s.includesToday ? 1 : 0) + (today ? 1 : 0);

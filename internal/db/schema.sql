@@ -17,7 +17,9 @@ CREATE TABLE IF NOT EXISTS families (
     dashboard_key TEXT,
     -- IANA time zone name the family's days are counted in; '' = UTC.
     -- Added by migrate() on older databases.
-    time_zone TEXT NOT NULL DEFAULT ''
+    time_zone TEXT NOT NULL DEFAULT '',
+    -- Whether the children's streaks are counted and shown.
+    streaks_enabled INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS users (

@@ -2,7 +2,7 @@
 // invitations, leaving and deleting the family.
 
 import { call } from "./api.js";
-import { loadFamilyData, loadMembership, roleLabel, selectMembership, setFamilyId, setFamilyTimeZoneLocally, setUserId, state, withError } from "./state.js";
+import { loadFamilyData, loadMembership, patchFamilyLocally, roleLabel, selectMembership, setFamilyId, setFamilyTimeZoneLocally, setUserId, state, withError } from "./state.js";
 import { avatarHtml, deviceTimeZone, el, escapeHtml } from "./helpers.js";
 import { openQrPanelId, render, renderQrButton, renderQrPanel, sortMembersForDisplay, wireCopyButton } from "./shell.js";
 import { renderDashboardSettingsSection } from "./settings.js";
@@ -131,6 +131,28 @@ function renderTimeZoneCard(family) {
   return card;
 }
 
+// Off until a parent turns it on: counting days in a row motivates some
+// children and stresses others, so it's the family's call.
+function renderStreaksCard(family) {
+  const card = el(`
+    <div class="card">
+      <label class="switch-row perm-row">
+        <span>${escapeHtml(t("family.streaks"))}<span class="hint">${escapeHtml(t("family.streaksHint"))}</span></span>
+        <input type="checkbox" id="family-streaks" ${family && family.streaksEnabled ? "checked" : ""} />
+      </label>
+    </div>
+  `);
+  card.querySelector("#family-streaks").addEventListener("change", (e) =>
+    withError(async () => {
+      const streaksEnabled = e.target.checked;
+      await call("UpdateFamily", { familyId: state.familyId, streaksEnabled });
+      patchFamilyLocally({ streaksEnabled });
+      await loadFamilyData();
+    })
+  );
+  return card;
+}
+
 export function renderFamilyTab() {
   const wrap = el(`<div></div>`);
   const pendingInvitesByUserId = new Map(state.invitations.filter((i) => !i.acceptedAt).map((i) => [i.userId, i]));
@@ -153,19 +175,13 @@ export function renderFamilyTab() {
       const name = renameCard.querySelector("#rename-family-input").value.trim();
       if (!name) throw new Error(t("family.renameRequired"));
       await call("UpdateFamily", { familyId: state.familyId, name });
-      // loadFamilyData() doesn't touch state.families/state.membership (it
-      // only refreshes users/tasks/summaries/payouts), so the topbar's
-      // family name — and its switch-family dropdown — would otherwise
-      // keep showing the old name until the next full membership reload.
-      const fam = state.families.find((f) => f.id === state.familyId);
-      if (fam) fam.name = name;
-      const membership = state.membership && state.membership.memberships && state.membership.memberships.find((m) => m.family.id === state.familyId);
-      if (membership) membership.family.name = name;
+      patchFamilyLocally({ name });
       await loadFamilyData();
     })
   );
   wrap.appendChild(renameCard);
   wrap.appendChild(renderTimeZoneCard(family));
+  wrap.appendChild(renderStreaksCard(family));
 
   const card = el(`<div class="card"><h2>${escapeHtml(t("familyTab.heading"))}</h2></div>`);
 
