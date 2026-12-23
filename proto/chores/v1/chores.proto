@@ -300,6 +300,20 @@ message ChildSummary {
   Money total_adjustments = 15;
   // Unset when the child has no goal. Progress is balance against its amount.
   SavingsGoal goal = 16;
+  Streak streak = 17;
+}
+
+// Days in a row a child finished every must-do chore. A day with no must-do
+// chores neither counts nor breaks it, and a chore from yesterday ticked off
+// late mends it.
+message Streak {
+  int32 days = 1;
+  // Whether days already includes today. While today's must-dos are still
+  // open the streak stands at yesterday's count: the day isn't lost yet.
+  bool includes_today = 2;
+  // The streak is unbroken as far back as history is kept, so it may be
+  // longer than days.
+  bool at_least = 3;
 }
 
 // One calendar month's completed earnings for a single child. Recent

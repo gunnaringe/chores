@@ -32,6 +32,7 @@ self-hosting it removed the one place visitors' IP addresses went to Google.
   - [The parent view](#the-parent-view)
   - [The child view](#the-child-view)
   - [Catching up on yesterday](#catching-up-on-yesterday)
+  - [Streaks](#streaks)
   - [Balance, payouts, bonuses and deductions](#balance-payouts-bonuses-and-deductions)
   - [Savings goals](#savings-goals)
   - [Which day it is](#which-day-it-is)
@@ -214,6 +215,22 @@ earned today. One ticked off late stays in the list until midnight so a wrong
 tap can be undone. A chore whose task was deleted, or moved to another child,
 since yesterday isn't offered (`TaskOccurrence.closed`).
 
+### Streaks
+
+From two days up, "5 days in a row" shows beside a child's chores on their own
+page, the parents' Today tab and the kiosk: the days in a row they finished
+every must-do. Today counts as soon as its last must-do is ticked, and until
+then the streak stands at yesterday's number.
+
+- A day with no must-dos neither counts nor breaks the streak. Can-do chores
+  never affect it.
+- Catching up on yesterday, or a parent backfilling in History, mends it.
+- Nothing is held against a child that wasn't theirs to do at the time: days
+  a chore was paused, belonged to someone else or was only a can-do, or a
+  chore that has since been deleted.
+- It is counted from the kept history, so an unbroken streak longer than that
+  (62 days) shows with a plus.
+
 ### Balance, payouts, bonuses and deductions
 
 Balance tracks earnings in the last 7 days and the outstanding balance
@@ -273,7 +290,8 @@ the balance sums every completion it records:
   child's login and the kiosk can't. Parents backfill from History, and
   everyone can catch up on yesterday from Today (below).
 - Only a date the task is actually due: its schedule matches, it isn't
-  paused, and it already existed. An occurrence already on record (a
+  paused, it already existed, and it was already theirs with its current
+  schedule. An occurrence already on record (a
   completion, or one frozen by a task edit) can always be ticked again.
 
 ### Multiple families

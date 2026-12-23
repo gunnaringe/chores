@@ -54,6 +54,20 @@ function allDoneBanner(occurrences) {
   return el(`<div class="all-done-banner"><span class="material-symbols-outlined">celebration</span><span>${escapeHtml(text)}</span></div>`);
 }
 
+// Days in a row with every must-do done, from two: one day isn't a row yet.
+// The server's count may be from before a tick that's still on its way, so
+// today's part of it is worked out from the list on screen, and the number
+// goes up as the last must-do is tapped.
+function streakHtml(summary, todays) {
+  const s = (summary && summary.streak) || {};
+  const required = todays.filter((o) => !isOptionalTask(o));
+  const today = required.length > 0 && required.every((o) => o.completedAt);
+  const count = (s.days || 0) - (s.includesToday ? 1 : 0) + (today ? 1 : 0);
+  if (count < 2) return "";
+  const text = t("today.streak", { count: s.atLeast ? `${count}+` : count });
+  return `<span class="streak"><span class="material-symbols-outlined">local_fire_department</span>${escapeHtml(text)}</span>`;
+}
+
 // Appends today's tasks under a "Must do" / "Can do" heading each, so what a
 // child actually has to get done reads apart from what's optional extra —
 // previously the two were one undifferentiated list and the distinction only
@@ -142,6 +156,8 @@ export function renderChildCard(s, opts) {
       </div>
     `));
   }
+  const streak = streakHtml(s, todays);
+  if (streak) headerRow.appendChild(el(streak));
   card.appendChild(headerRow);
 
   if (!todays.length) {
@@ -219,8 +235,9 @@ function renderChildAdjustments() {
 }
 
 function renderChildOccurrences() {
-  const card = el(`<div class="card"><h2>${escapeHtml(t("childTasks.heading"))}</h2></div>`);
   const mine = state.occurrences.filter((o) => o.childId === state.userId);
+  const summary = state.summaries.find((s) => s.child.id === state.userId);
+  const card = el(`<div class="card"><div class="heading-row"><h2>${escapeHtml(t("childTasks.heading"))}</h2>${streakHtml(summary, mine)}</div></div>`);
   if (!mine.length) {
     card.appendChild(el(`<p class="empty">${escapeHtml(t("childTasks.empty"))}</p>`));
   } else {

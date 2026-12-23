@@ -74,48 +74,45 @@ func TestUpdateTask_FreezesUncompletedPastOccurrences(t *testing.T) {
 	}
 }
 
-// Freezing costs one row per past due date per assigned child, so it only
-// runs when the edit would actually restate something. Pausing changes
-// whether a task comes due from here on, not what it was worth or called
-// last month — so it must write nothing, or pausing a long-running daily
-// chore becomes a thousand-row write for no gain.
-func TestUpdateTask_PausingDoesNotFreeze(t *testing.T) {
-	f := newHistoryFixture(t, "auth0|pause-no-freeze")
-	f.backdate(t, 30)
-
-	countRows := func() int {
+// Pausing stores what was missed before it, and resuming doesn't bring the
+// days of the pause back as missed. A plain rename stores nothing.
+func TestUpdateTask_PauseKeepsThePastAndIsNotMissed(t *testing.T) {
+	f := newHistoryFixture(t, "auth0|pause")
+	f.backdate(t, 10)
+	update := func(title string, active bool) {
 		t.Helper()
-		var n int
-		if err := f.s.db.QueryRow(
-			`SELECT COUNT(*) FROM task_occurrences WHERE task_id = ?`, f.taskID).Scan(&n); err != nil {
-			t.Fatalf("count occurrences: %v", err)
+		if _, err := f.s.UpdateTask(f.ctx, connect.NewRequest(&v1.UpdateTaskRequest{
+			TaskId: f.taskID, Title: title, Schedule: cronSchedule("0 0 * * *"),
+			Price: money(100), ChildIds: []string{f.childID}, Active: active,
+		})); err != nil {
+			t.Fatalf("UpdateTask: %v", err)
+		}
+	}
+	count := func(where string) (n int) {
+		t.Helper()
+		if err := f.s.db.QueryRow(`SELECT COUNT(*) FROM task_occurrences WHERE `+where+` AND task_id = ?`, f.taskID).Scan(&n); err != nil {
+			t.Fatalf("count: %v", err)
 		}
 		return n
 	}
-	if before := countRows(); before != 0 {
-		t.Fatalf("expected no stored occurrences to start with, got %d", before)
+	update("Dishes!", true)
+	if n := count("1"); n != 0 {
+		t.Errorf("a rename stored %d rows, want 0", n)
 	}
-
-	// Same task, same everything, only paused.
-	if _, err := f.s.UpdateTask(f.ctx, connect.NewRequest(&v1.UpdateTaskRequest{
-		TaskId: f.taskID, Title: "Dishes", Schedule: cronSchedule("0 0 * * *"),
-		Price: money(100), ChildIds: []string{f.childID}, Active: false,
-	})); err != nil {
-		t.Fatalf("UpdateTask pause: %v", err)
+	update("Dishes!", false)
+	if n := count("1"); n != 10 {
+		t.Fatalf("pausing stored %d rows, want the 10 days before today", n)
 	}
-	if after := countRows(); after != 0 {
-		t.Errorf("pausing wrote %d occurrence rows, want 0", after)
+	// Pretend the pause began five days ago.
+	if _, err := f.s.db.Exec(`DELETE FROM task_occurrences WHERE due_date >= ?`, daysFromToday(-5)); err != nil {
+		t.Fatal(err)
 	}
-
-	// Resuming and then genuinely repricing does freeze.
-	if _, err := f.s.UpdateTask(f.ctx, connect.NewRequest(&v1.UpdateTaskRequest{
-		TaskId: f.taskID, Title: "Dishes", Schedule: cronSchedule("0 0 * * *"),
-		Price: money(700), ChildIds: []string{f.childID}, Active: true,
-	})); err != nil {
-		t.Fatalf("UpdateTask reprice: %v", err)
-	}
-	if after := countRows(); after == 0 {
-		t.Error("repricing froze nothing; the task's past is still derived from its new price")
+	update("Dishes!", true)
+	got := f.occurrencesByDate(t, daysFromToday(-10), daysFromToday(0))
+	for d := -10; d <= 0; d++ {
+		if date, want := daysFromToday(d), d < -5 || d == 0; (got[date] != nil) != want {
+			t.Errorf("day %d listed = %v, want %v", d, !want, want)
+		}
 	}
 }
 

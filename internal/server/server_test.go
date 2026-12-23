@@ -35,7 +35,7 @@ func weeklySchedule(days []int32, intervalWeeks int32, anchorDate string) *v1.Sc
 // than "now" has to give its task a past first.
 func backdateTask(t *testing.T, s *Server, taskID, createdAt string) {
 	t.Helper()
-	if _, err := s.db.Exec(`UPDATE tasks SET created_at = ? WHERE id = ?`, createdAt, taskID); err != nil {
+	if _, err := s.db.Exec(`UPDATE tasks SET created_at = ?, mandatory_from = '' WHERE id = ?`, createdAt, taskID); err != nil {
 		t.Fatalf("backdate task: %v", err)
 	}
 }

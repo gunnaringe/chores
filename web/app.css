@@ -1649,6 +1649,26 @@ label {
   margin-top: 6px;
 }
 
+/* Days in a row with every must-do done, beside the list's heading. */
+.streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--green);
+  font-size: 0.85rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.streak .material-symbols-outlined { overflow: hidden; font-size: 18px; }
+.heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
 /* Unfolds yesterday's leftover chores under today's list. */
 .catch-up-toggle {
   display: flex;
