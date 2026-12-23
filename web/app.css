@@ -1762,6 +1762,34 @@ label {
 @media (hover: hover) {
   .checkbtn.done:hover { background: var(--green); border-color: var(--green); }
 }
+/* The weekly summary on History. */
+.week-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center; }
+.week-head h2 { margin: 0; }
+.week-child { padding: 14px 0; border-top: 1px solid var(--border); }
+.week-head + .week-child { margin-top: 12px; }
+.week-child:last-child { padding-bottom: 0; }
+.week-child-head { display: flex; align-items: center; gap: 12px; }
+.week-child-head .task-row-text { flex: 1; min-width: 0; }
+.week-earned { text-align: right; }
+.week-earned, .week-child-head .task-meta span { white-space: nowrap; }
+.week-days { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 12px; }
+.week-day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.75rem; color: var(--muted); }
+.week-dot {
+  width: 26px;
+  height: 26px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+.week-dot .material-symbols-outlined { font-size: 17px; }
+.week-dot.done { background: var(--pill-child-bg); color: var(--pill-child-fg); }
+.week-dot.part { background: var(--pill-mandatory-bg); color: var(--pill-mandatory-fg); }
+.week-dot.missed { background: var(--pill-notcompleted-bg); color: var(--pill-notcompleted-fg); }
+.week-dot.open { border-color: var(--border); }
+.week-dot.none { width: 6px; height: 6px; margin: 10px 0; background: var(--border); border: none; }
 /* Ticked, and waiting for a parent: amber, between empty and green. */
 .checkbtn.waiting {
   background: var(--pill-mandatory-bg);

@@ -175,6 +175,12 @@ export function dayBeforeStr(dateStr) {
   return local.toISOString().slice(0, 10);
 }
 
+// The date n days after a "YYYY-MM-DD" one, or before it when n is negative.
+export function shiftDateStr(dateStr, n) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
 // Monday of the current calendar week, matching the Monday-first week the
 // UI shows elsewhere (as opposed to a rolling 7-day window).
 export function mondayOfWeekStr() {

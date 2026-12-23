@@ -28,6 +28,7 @@ self-hosting it removed the one place visitors' IP addresses went to Google.
 - [Features](#features)
   - [Tasks](#tasks)
   - [Occurrence history and retention](#occurrence-history-and-retention)
+  - [Weekly summary](#weekly-summary)
   - [Repeat rules](#repeat-rules)
   - [The parent view](#the-parent-view)
   - [The child view](#the-child-view)
@@ -160,6 +161,19 @@ per-child ledger in the same transaction that deletes them, so what a
 child has earned and is owed stays exact forever. What's lost beyond the
 window is the itemisation — which chores made up the total — not the
 total. Payouts, bonuses and deductions are kept indefinitely.
+
+### Weekly summary
+
+The top of the History tab sums up one week (Monday to Sunday) per child:
+what they earned, how many must-dos they did, any extra chores, and a mark for
+how each day's must-dos went. Bonuses, deductions and payouts made that week
+are listed too, and this week also shows what the child is owed now. Arrows
+step back through earlier weeks, as far as the kept history covers whole ones.
+
+- It counts chores by the day they were due, like "earned this week".
+- A tick waiting for approval counts as done but not as earned.
+- It is worked out in the browser (`web/app/week.js`) from
+  `ListTaskOccurrences`, so there is no RPC for it.
 
 ### Repeat rules
 

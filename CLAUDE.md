@@ -123,6 +123,7 @@ you need:
 | `today.js` | Today tab (parents and kiosk) and a child's own checklist |
 | `tasks.js` | Tasks tab: task list, add/edit sheet, icon search |
 | `history.js` | History tab |
+| `week.js` | the weekly summary at the top of History |
 | `balance.js` | Balance tab |
 | `goal.js` | savings goals: the card on a child's page, and the progress bar on Today and the kiosk |
 | `family.js` | family management inside Settings |
