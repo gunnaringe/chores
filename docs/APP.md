@@ -31,7 +31,7 @@ self-hosting it removed the one place visitors' IP addresses went to Google.
   - [Repeat rules](#repeat-rules)
   - [The parent view](#the-parent-view)
   - [The child view](#the-child-view)
-  - [Balance and payouts](#balance-and-payouts)
+  - [Balance, payouts, bonuses and deductions](#balance-payouts-bonuses-and-deductions)
   - [Which day it is](#which-day-it-is)
   - [Multiple families](#multiple-families)
   - [Auto-refresh and the Settings page](#auto-refresh-and-the-settings-page)
@@ -154,7 +154,7 @@ affected: when occurrences age out, their earnings are carried into a
 per-child ledger in the same transaction that deletes them, so what a
 child has earned and is owed stays exact forever. What's lost beyond the
 window is the itemisation — which chores made up the total — not the
-total. Payouts are kept indefinitely.
+total. Payouts, bonuses and deductions are kept indefinitely.
 
 ### Repeat rules
 
@@ -184,8 +184,8 @@ toggle itself. That's how a completion logged for the wrong child gets
 undone (it stays visible as a missed task rather than vanishing), and
 equally how one missed at the time gets backfilled after the fact. Tasks
 manages task definitions, with the editor opening as a sheet over the list
-rather than a form beneath it. Balance handles payouts and balance
-history. The app bar's user name is itself a dropdown for
+rather than a form beneath it. Balance handles payouts,
+bonuses, deductions and balance history. The app bar's user name is itself a dropdown for
 switching to a specific child's own restricted view, mainly useful for
 previewing what a kid sees, or for a parent marking a chore done on
 behalf of a child who doesn't have their own login — that dropdown only
@@ -196,26 +196,40 @@ login can't casually end up "being" a co-parent.
 
 A child gets two tabs, **Today** and **Settings**, and Today is the whole
 app for them: their own checklist, with what they've earned today, this
-week, and their current balance shown right above it. There's no separate
+week, and their current balance shown right above it, and any recent bonuses
+and deductions below. There's no separate
 balance/payout page or family-member list for a child to get lost in —
 those are parent-only concerns, tucked into the Balance tab and the
 parent's own Settings page respectively.
 
-### Balance and payouts
+### Balance, payouts, bonuses and deductions
 
 Balance tracks earnings in the last 7 days and the outstanding balance
-(total earned minus total paid out), plus — per child — what they've
-earned this calendar month and last, with an expandable month-by-month
-table underneath going back further. That table stays available past the
+(total earned, plus bonuses, minus deductions and payouts), plus — per
+child — what they've earned this calendar month and last, with an expandable
+month-by-month table underneath going back further. That table stays available past the
 62-day retention window: the retention purge compacts each month's total
 into `child_monthly_earnings` before deleting the occurrence rows it was
 summed from, the same way it carries a purged balance into `child_ledger`.
 
-Parents can pay out the full balance or a partial amount. Each entry in a
-child's payout history has an undo button (a two-step inline confirm, like
-History's): undoing deletes the payout, which puts its amount back on the
-balance. That's the fix for a payout typed wrong or made to the wrong
-child (`DeletePayout`, parents only).
+Parents can pay out the full balance or a partial amount, and can change the
+balance without a chore: a **bonus** (a birthday gift, extra help) or a
+**deduction** (something broken). A deduction needs a reason and can't take
+the balance below zero; a bonus's reason is optional. Neither counts as
+earned, so earned today, this week and the monthly table stay about chores.
+They are rows in `adjustments`, positive or negative, kept indefinitely like
+payouts.
+
+One balance history per child lists payouts, bonuses and deductions together,
+newest first. Each has an undo button (a two-step inline confirm, like
+History's), which deletes the entry and puts the balance back
+(`DeletePayout`, `DeleteAdjustment`, parents only). A bonus that has already
+been paid out can't be undone until the payout is.
+
+The child sees their five latest bonuses and deductions, with the reasons, on
+their own page, and gets a push notification for a bonus. A deduction sends
+none: that's news to give in person. The kiosk shows only the resulting
+balance, never the reasons.
 
 ### Which day it is
 
@@ -686,7 +700,7 @@ family it belongs to, but only for the permissions the key was created with:
 | Tick off tasks | `CompleteTask`, `UncompleteTask` |
 | Manage tasks | `CreateTask`, `UpdateTask`, `DeleteTask` |
 | Manage children | `CreateUser`, `RemoveChild` |
-| Payouts | `CreatePayout`, `DeletePayout` |
+| Payouts | `CreatePayout`, `DeletePayout`, `CreateAdjustment`, `DeleteAdjustment` |
 | Family admin | creating, renaming and deleting families, the kiosk key, invitations, `UpdateUser`, `LeaveFamily` |
 
 A new key gets Read and Tick off tasks unless the request names others.

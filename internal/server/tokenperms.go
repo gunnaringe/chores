@@ -65,6 +65,7 @@ var tokenMethodPermission = map[string]v1.TokenPermission{
 	"ListChildSummaries":  v1.TokenPermission_TOKEN_PERMISSION_READ,
 	"ListMonthlyEarnings": v1.TokenPermission_TOKEN_PERMISSION_READ,
 	"ListPayouts":         v1.TokenPermission_TOKEN_PERMISSION_READ,
+	"ListAdjustments":     v1.TokenPermission_TOKEN_PERMISSION_READ,
 	"GetMyMembership":     v1.TokenPermission_TOKEN_PERMISSION_READ,
 	"GetPushConfig":       v1.TokenPermission_TOKEN_PERMISSION_READ,
 
@@ -80,6 +81,9 @@ var tokenMethodPermission = map[string]v1.TokenPermission{
 
 	"CreatePayout": v1.TokenPermission_TOKEN_PERMISSION_PAYOUTS,
 	"DeletePayout": v1.TokenPermission_TOKEN_PERMISSION_PAYOUTS,
+	// Moving a balance is the same trust as paying it out.
+	"CreateAdjustment": v1.TokenPermission_TOKEN_PERMISSION_PAYOUTS,
+	"DeleteAdjustment": v1.TokenPermission_TOKEN_PERMISSION_PAYOUTS,
 
 	"CreateFamily":       v1.TokenPermission_TOKEN_PERMISSION_FAMILY_ADMIN,
 	"UpdateFamily":       v1.TokenPermission_TOKEN_PERMISSION_FAMILY_ADMIN,

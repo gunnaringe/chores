@@ -18,6 +18,7 @@ export const state = {
   occurrences: [],
   summaries: [],
   payouts: [],
+  adjustments: [], // bonuses (positive) and deductions (negative); a child gets only their own
   error: null,
   auth: null,
   membership: null, // { bound, memberships: [{ user, family }] }
@@ -201,17 +202,19 @@ export function selectMembership(m) {
 export async function loadFamilyData() {
   if (state.dashboardMode) return loadDashboardData();
   if (!state.familyId) return;
-  const [usersResp, tasksResp, summariesResp, payoutsResp] = await Promise.all([
+  const [usersResp, tasksResp, summariesResp, payoutsResp, adjustmentsResp] = await Promise.all([
     call("ListUsers", { familyId: state.familyId }),
     call("ListTasks", { familyId: state.familyId }),
     call("ListChildSummaries", { familyId: state.familyId }),
     call("ListPayouts", { familyId: state.familyId }),
+    call("ListAdjustments", { familyId: state.familyId }),
   ]);
   state.users = usersResp.users || [];
   state.tasks = tasksResp.tasks || [];
   // The new summaries go in together with the occurrences below: they count
   // the same ticks, and applyPendingTicks() corrects the two as a pair.
   state.payouts = payoutsResp.payouts || [];
+  state.adjustments = adjustmentsResp.adjustments || [];
   setFamilyTimeZone(summariesResp.timeZone);
 
   if (state.userId && !state.users.find((u) => u.id === state.userId)) {

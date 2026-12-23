@@ -250,6 +250,20 @@ message Payout {
   Money amount = 8;
 }
 
+// Money added to or taken from a child's balance outside of chores: a
+// birthday gift, a bonus for extra help, a deduction for something broken.
+// Kept apart from earnings, so what a child earned stays what they worked for.
+message Adjustment {
+  string id = 1;
+  string child_id = 2;
+  string family_id = 3;
+  // Positive for a bonus, negative for a deduction. Never zero.
+  Money amount = 4;
+  // Why. Always set on a deduction, optional on a bonus.
+  string note = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
 message ChildSummary {
   // 2-5 and 7-8 were the *_cents int64 variants of the Money fields below.
   reserved 2, 3, 4, 5, 7, 8;
@@ -258,6 +272,7 @@ message ChildSummary {
   google.protobuf.Timestamp last_payout_at = 6;
 
   Money earned_last_7_days = 9;
+  // What the child is owed: total_earned + total_adjustments - total_paid_out.
   Money balance = 10;
   Money total_earned = 11;
   Money total_paid_out = 12;
@@ -267,6 +282,9 @@ message ChildSummary {
   // elsewhere — distinct from earned_last_7_days, which is a rolling
   // window rather than a calendar week.
   Money earned_this_week = 14;
+  // Bonuses minus deductions; negative when more was deducted than given.
+  // Not part of any earned_* figure.
+  Money total_adjustments = 15;
 }
 
 // One calendar month's completed earnings for a single child. Recent
@@ -332,7 +350,7 @@ message DisableDashboardRequest {
 message DisableDashboardResponse {}
 
 // Deletes the family outright: every user, task, occurrence, payout,
-// invitation, and push subscription tied to it, via cascading foreign
+// adjustment, invitation, and push subscription tied to it, via cascading foreign
 // keys. Any parent in the family may do this — there's no "last parent"
 // restriction here, unlike LeaveFamily, since deleting is the family's own
 // end rather than one member stepping away from an otherwise-continuing one.
@@ -390,7 +408,7 @@ message LeaveFamilyRequest {
 message LeaveFamilyResponse {}
 
 // A parent removing a child from the family. This cascades away the
-// child's task assignments, occurrence history, and payout history along
+// child's task assignments, occurrence history, payouts, and adjustments along
 // with their user row, so it's meant to be used deliberately (the UI
 // confirms with a typed word, not just a click) rather than for routine
 // cleanup.
@@ -561,12 +579,42 @@ message ListPayoutsRequest {
 message ListPayoutsResponse {
   repeated Payout payouts = 1;
 }
+
 // Removes a payout recorded by mistake, which puts its amount back on the
 // child's balance. Parents only.
 message DeletePayoutRequest {
   string payout_id = 1;
 }
 message DeletePayoutResponse {}
+
+// Parents only. A deduction needs a note, and may not exceed the child's
+// balance: a child never ends up owing money.
+message CreateAdjustmentRequest {
+  string child_id = 1;
+  // Positive for a bonus, negative for a deduction.
+  Money amount = 2;
+  string note = 3;
+}
+message CreateAdjustmentResponse {
+  Adjustment adjustment = 1;
+}
+
+// Most recent first. A child only ever sees their own.
+message ListAdjustmentsRequest {
+  string family_id = 1;
+  string child_id = 2; // optional filter
+}
+message ListAdjustmentsResponse {
+  repeated Adjustment adjustments = 1;
+}
+
+// Undoes a bonus or deduction recorded by mistake. Parents only. Refused for
+// a bonus that has already been paid out, since removing it would take the
+// balance below zero; undo the payout first.
+message DeleteAdjustmentRequest {
+  string adjustment_id = 1;
+}
+message DeleteAdjustmentResponse {}
 
 // ---- Membership and invitations -------------------------------------------
 
@@ -799,6 +847,10 @@ service ChoresService {
   rpc CreatePayout(CreatePayoutRequest) returns (CreatePayoutResponse);
   rpc ListPayouts(ListPayoutsRequest) returns (ListPayoutsResponse);
   rpc DeletePayout(DeletePayoutRequest) returns (DeletePayoutResponse);
+
+  rpc CreateAdjustment(CreateAdjustmentRequest) returns (CreateAdjustmentResponse);
+  rpc ListAdjustments(ListAdjustmentsRequest) returns (ListAdjustmentsResponse);
+  rpc DeleteAdjustment(DeleteAdjustmentRequest) returns (DeleteAdjustmentResponse);
 
   rpc GetMyMembership(GetMyMembershipRequest) returns (GetMyMembershipResponse);
   rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);

@@ -184,6 +184,20 @@ CREATE INDEX IF NOT EXISTS idx_payouts_child ON payouts(child_id);
 -- paid-out half of every child's balance is answered from the index alone.
 CREATE INDEX IF NOT EXISTS idx_payouts_child_amount ON payouts(child_id, amount_cents);
 
+-- Bonuses (positive) and deductions (negative): money that moved a child's
+-- balance without being earned by a chore or paid out. The third term of a
+-- balance, next to earnings and payouts, and like payouts kept forever.
+CREATE TABLE IF NOT EXISTS adjustments (
+    id TEXT PRIMARY KEY,
+    child_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents != 0),
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_adjustments_child_amount ON adjustments(child_id, amount_cents);
+CREATE INDEX IF NOT EXISTS idx_adjustments_family ON adjustments(family_id, created_at);
+
 CREATE TABLE IF NOT EXISTS invitations (
     id TEXT PRIMARY KEY,
     family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,

@@ -81,6 +81,10 @@ type schemaShape struct {
 	table          string
 	completedOnly  bool // true before task_occurrences, where every row was a completion
 	completedWhere string
+	// otherCredit adds what isn't in the occurrence table but counts toward
+	// a balance: earnings carried forward by the retention purge, and
+	// bonuses minus deductions. Empty for the tables a database predates.
+	otherCredit string
 }
 
 func detectSchema(db *sql.DB) (schemaShape, error) {
@@ -89,11 +93,24 @@ func detectSchema(db *sql.DB) (schemaShape, error) {
 		return schemaShape{}, err
 	}
 	if occurrences {
-		return schemaShape{
+		shape := schemaShape{
 			name:           "current (task_occurrences)",
 			table:          "task_occurrences",
 			completedWhere: " AND completed_at IS NOT NULL",
-		}, nil
+		}
+		for _, extra := range []struct{ table, column string }{
+			{"child_ledger", "carried_earned_cents"},
+			{"adjustments", "amount_cents"},
+		} {
+			ok, err := tableExists(db, extra.table)
+			if err != nil {
+				return schemaShape{}, err
+			}
+			if ok {
+				shape.otherCredit += " + COALESCE((SELECT SUM(" + extra.column + ") FROM " + extra.table + " WHERE child_id = u.id), 0)"
+			}
+		}
+		return shape, nil
 	}
 	completions, err := tableExists(db, "task_completions")
 	if err != nil {
@@ -113,6 +130,9 @@ func reportCounts(db *sql.DB, s schemaShape) error {
 	fmt.Println("-- row counts --")
 	tables := []string{"families", "users", "tasks", "task_assignments", s.table,
 		"payouts", "invitations", "push_subscriptions", "app_settings"}
+	if adjustments, _ := tableExists(db, "adjustments"); adjustments {
+		tables = append(tables, "adjustments")
+	}
 	if backup, _ := tableExists(db, "task_completions_backup_v1"); backup {
 		tables = append(tables, "task_completions_backup_v1")
 	}
@@ -165,10 +185,10 @@ func reportHazards(db *sql.DB, s schemaShape) error {
 			`SELECT COUNT(*) FROM tasks WHERE repeat_mode IN ('once', 'weekly') AND start_date = ''`},
 		{"tasks assigned to nobody",
 			`SELECT COUNT(*) FROM tasks t WHERE NOT EXISTS (SELECT 1 FROM task_assignments a WHERE a.task_id = t.id)`},
-		{"children whose payouts exceed their earnings",
+		{"children with a negative balance",
 			`SELECT COUNT(*) FROM users u WHERE u.role = 'child'
 			   AND COALESCE((SELECT SUM(amount_cents) FROM payouts WHERE child_id = u.id), 0)
-			     > COALESCE((SELECT SUM(amount_cents) FROM ` + s.table + ` WHERE child_id = u.id` + s.completedWhere + `), 0)`},
+			     > COALESCE((SELECT SUM(amount_cents) FROM ` + s.table + ` WHERE child_id = u.id` + s.completedWhere + `), 0)` + s.otherCredit},
 	}
 	if s.completedOnly {
 		// Only meaningful before the migration: this is the cascade that
@@ -206,7 +226,7 @@ func reportBalances(db *sql.DB, s schemaShape) error {
 	fmt.Println("-- per-child balances (these MUST match across a migration) --")
 	rows, err := db.Query(`
 		SELECT f.name, u.name,
-		       COALESCE((SELECT SUM(amount_cents) FROM ` + s.table + ` WHERE child_id = u.id` + s.completedWhere + `), 0),
+		       COALESCE((SELECT SUM(amount_cents) FROM ` + s.table + ` WHERE child_id = u.id` + s.completedWhere + `), 0)` + s.otherCredit + `,
 		       COALESCE((SELECT SUM(amount_cents) FROM payouts WHERE child_id = u.id), 0)
 		FROM users u JOIN families f ON f.id = u.family_id
 		WHERE u.role = 'child'
@@ -217,7 +237,7 @@ func reportBalances(db *sql.DB, s schemaShape) error {
 	defer rows.Close()
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "  FAMILY\tCHILD\tEARNED\tPAID OUT\tBALANCE")
+	fmt.Fprintln(w, "  FAMILY\tCHILD\tCREDITED\tPAID OUT\tBALANCE")
 	var totalEarned, totalPaid int64
 	for rows.Next() {
 		var family, child string
