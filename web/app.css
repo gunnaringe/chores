@@ -22,6 +22,24 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* Dancing Script Bold (SIL OFL, see fonts/OFL-DancingScript.txt) for the
+   Christmas theme's headings, same files as clock.apphub.casa. Only fetched
+   when that theme shows a heading in it. */
+@font-face {
+  font-family: "Dancing Script";
+  font-weight: 700;
+  font-display: swap;
+  src: url(/fonts/dancing-script-bold-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Dancing Script";
+  font-weight: 700;
+  font-display: swap;
+  src: url(/fonts/dancing-script-bold-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   color-scheme: light dark;
 
@@ -888,6 +906,179 @@
   color-scheme: light;
 }
 
+/* Christmas, after the Christmas theme on clock.apphub.casa: a warm, dark
+   room lit by candles and tree lights. Cream text, champagne gold for
+   whatever stands out, and red and green kept to what means done / not
+   done. The parts that aren't tokens (bokeh, lights, snow, script
+   headings) are under "christmas theme extras" at the end of this file. */
+:root[data-theme="christmas"] {
+  --bg: #1c1412;
+  --surface: #2b201b;
+  --card: #2b201b;
+  --surface-sunken: #382a22;
+  --text: #fbf3e6;
+  --muted: #dccab2;
+  --faint: #9c8a74;
+  --border: #45362c;
+  --border-strong: #5c4a3c;
+
+  --accent: #e3c27c;
+  --accent-hover: #f1d999;
+  --accent-soft: #4a3a22;
+  --accent-fg: #24170a;
+  --green: #3d8f57;
+  --green-soft: #22392a;
+  --red: #c8443c;
+  --red-soft: #46201c;
+  --red-text: #ff9d8f;
+
+  --shadow-sm: 0 1px 0 rgba(255, 236, 205, 0.05) inset, 0 1px 3px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.7);
+
+  --pill-parent-bg: #4a3a22;
+  --pill-parent-fg: #f1d999;
+  --pill-child-bg: #22392a;
+  --pill-child-fg: #a8dbb4;
+  --pill-notcompleted-bg: #46201c;
+  --pill-notcompleted-fg: #ff9d8f;
+  --pill-mandatory-bg: #4a3418;
+  --pill-mandatory-fg: #e3b866;
+  --pill-optional-bg: #322c48;
+  --pill-optional-fg: #c3b8f0;
+
+  /* Metallic gold: highlight, mid gold, a darker band, highlight again. */
+  --gold-metal: linear-gradient(135deg, #fff1c8 0%, #e3c27c 22%, #ad8336 48%, #f1d999 62%, #a2772d 84%, #d6b26a 100%);
+
+  color-scheme: dark;
+}
+
+/* Easter: daffodil yellow and purple, with painted eggs. */
+:root[data-theme="easter"] {
+  --bg: #fdf4c9;
+  --surface: #fffdf2;
+  --card: #fffdf2;
+  --surface-sunken: #f6ecc0;
+  --text: #33284a;
+  --muted: #6b5f7d;
+  --faint: #9a90a8;
+  --border: #ebdfae;
+  --border-strong: #d4c589;
+  --accent: #7446a6;
+  --accent-hover: #5f3690;
+  --accent-soft: #ebdff7;
+  --accent-fg: #ffffff;
+  --green: #3f8f45;
+  --green-soft: #dff1da;
+  --red: #c4453a;
+  --red-soft: #fbe0da;
+  --red-text: #932a20;
+
+  --shadow-sm: 0 1px 2px rgba(30, 25, 50, 0.08), 0 1px 3px rgba(30, 25, 50, 0.06);
+  --shadow-md: 0 4px 16px rgba(30, 25, 50, 0.14);
+  --shadow-lg: 0 16px 48px rgba(30, 25, 50, 0.22);
+
+  --pill-parent-bg: #ebdff7;
+  --pill-parent-fg: #55308a;
+  --pill-child-bg: #dff1da;
+  --pill-child-fg: #28652d;
+  --pill-notcompleted-bg: #fbe0da;
+  --pill-notcompleted-fg: #932a20;
+  --pill-mandatory-bg: #fdeaa0;
+  --pill-mandatory-fg: #6e5200;
+  --pill-optional-bg: #dcebfa;
+  --pill-optional-fg: #235078;
+
+  color-scheme: light;
+
+  --bg-pattern: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='150'%20height='150'%20viewBox='0%200%20150%20150'%3E%3Cg%20opacity='.45'%3E%3Cg%20transform='translate(34%2038)%20rotate(-14)'%3E%3Cpath%20d='M0-17C9-17%2013-3%2013%204A13%2013%200%200%201-13%204C-13-3-9-17%200-17Z'%20fill='%23b9a0dd'/%3E%3Cpath%20d='M-12%200l4%204%204-4%204%204%204-4%204%204%204-4v5l-4%204-4-4-4%204-4-4-4%204-4-4Z'%20fill='%23fff3b0'/%3E%3C/g%3E%3Cg%20transform='translate(112%20108)%20rotate(16)'%3E%3Cpath%20d='M0-17C9-17%2013-3%2013%204A13%2013%200%200%201-13%204C-13-3-9-17%200-17Z'%20fill='%238fc98a'/%3E%3Cpath%20d='M-12%200l4%204%204-4%204%204%204-4%204%204%204-4v5l-4%204-4-4-4%204-4-4-4%204-4-4Z'%20fill='%23fffbe8'/%3E%3C/g%3E%3Cg%20transform='translate(108%2034)'%20fill='%23f2b705'%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(0)'/%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(60)'/%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(120)'/%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(180)'/%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(240)'/%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(300)'/%3E%3Ccircle%20r='5'%20fill='%23e8890c'/%3E%3C/g%3E%3Cg%20transform='translate(36%20112)'%20fill='%23f2b705'%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(0)'/%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(60)'/%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(120)'/%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(180)'/%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(240)'/%3E%3Cellipse%20cy='-9'%20rx='4.5'%20ry='7'%20transform='rotate(300)'/%3E%3Ccircle%20r='5'%20fill='%23e8890c'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* 17 May, Norway's national day: flag colours, ribbons and ice cream. The
+   accent is the flag's blue, because red already means not done. */
+:root[data-theme="may-17"] {
+  --bg: #f3f5fa;
+  --surface: #ffffff;
+  --card: #ffffff;
+  --surface-sunken: #e6eaf3;
+  --text: #0b1f4d;
+  --muted: #51608a;
+  --faint: #8a95b3;
+  --border: #d5dbea;
+  --border-strong: #b5bfd8;
+  --accent: #1b3f94;
+  --accent-hover: #12307a;
+  --accent-soft: #dfe7f8;
+  --accent-fg: #ffffff;
+  --green: #2c8a4b;
+  --green-soft: #dcf2e2;
+  --red: #ba0c2f;
+  --red-soft: #fbdde3;
+  --red-text: #93092a;
+
+  --shadow-sm: 0 1px 2px rgba(30, 25, 50, 0.08), 0 1px 3px rgba(30, 25, 50, 0.06);
+  --shadow-md: 0 4px 16px rgba(30, 25, 50, 0.14);
+  --shadow-lg: 0 16px 48px rgba(30, 25, 50, 0.22);
+
+  --pill-parent-bg: #dfe7f8;
+  --pill-parent-fg: #12307a;
+  --pill-child-bg: #dcf2e2;
+  --pill-child-fg: #1c6535;
+  --pill-notcompleted-bg: #fbdde3;
+  --pill-notcompleted-fg: #93092a;
+  --pill-mandatory-bg: #fdeccb;
+  --pill-mandatory-fg: #7a5200;
+  --pill-optional-bg: #ece4f7;
+  --pill-optional-fg: #55348a;
+
+  color-scheme: light;
+
+  --bg-pattern: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='150'%20height='150'%20viewBox='0%200%20150%20150'%3E%3Cg%20opacity='.3'%3E%3Cg%20transform='translate(36%2032)%20rotate(-8)'%3E%3Cpath%20d='M-7%208l-5%2026%206-4%204%206%203-27Z'%20fill='%23ba0c2f'/%3E%3Cpath%20d='M7%208l5%2026-6-4-4%206-3-27Z'%20fill='%2300205b'/%3E%3Ccircle%20r='14'%20fill='%23ba0c2f'/%3E%3Ccircle%20r='10'%20fill='%23fff'/%3E%3Ccircle%20r='6'%20fill='%2300205b'/%3E%3C/g%3E%3Cg%20transform='translate(110%20100)%20rotate(8)'%3E%3Cpath%20d='M-7%208l-5%2026%206-4%204%206%203-27Z'%20fill='%23ba0c2f'/%3E%3Cpath%20d='M7%208l5%2026-6-4-4%206-3-27Z'%20fill='%2300205b'/%3E%3Ccircle%20r='14'%20fill='%23ba0c2f'/%3E%3Ccircle%20r='10'%20fill='%23fff'/%3E%3Ccircle%20r='6'%20fill='%2300205b'/%3E%3C/g%3E%3Cg%20transform='translate(110%2034)'%3E%3Cpath%20d='M-9%200L0%2024%209%200Z'%20fill='%23c98b4a'/%3E%3Ccircle%20cy='-4'%20r='10'%20fill='%23f3a6b4'/%3E%3C/g%3E%3Cg%20transform='translate(38%20108)'%3E%3Cpath%20d='M-9%200L0%2024%209%200Z'%20fill='%23c98b4a'/%3E%3Ccircle%20cy='-4'%20r='10'%20fill='%23e8d3a0'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+
+:root[data-theme="may-17"] .appbar { box-shadow: 0 3px 0 #ba0c2f, 0 5px 0 #ffffff, 0 8px 0 #00205b; }
+
+/* Halloween: pumpkin orange on a purple night, with bats and a moon. */
+:root[data-theme="halloween"] {
+  --bg: #17111f;
+  --surface: #241a30;
+  --card: #241a30;
+  --surface-sunken: #302341;
+  --text: #f7efe4;
+  --muted: #c9b8d6;
+  --faint: #8f7da0;
+  --border: #3d2e50;
+  --border-strong: #54406d;
+  --accent: #ff9838;
+  --accent-hover: #ffb066;
+  --accent-soft: #4a2d1c;
+  --accent-fg: #22130a;
+  --green: #4c9a4f;
+  --green-soft: #20382a;
+  --red: #d8483c;
+  --red-soft: #47201f;
+  --red-text: #ff9d8f;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.7);
+
+  --pill-parent-bg: #4a2d1c;
+  --pill-parent-fg: #ffc48c;
+  --pill-child-bg: #20382a;
+  --pill-child-fg: #a8dbb4;
+  --pill-notcompleted-bg: #47201f;
+  --pill-notcompleted-fg: #ff9d8f;
+  --pill-mandatory-bg: #4a3a18;
+  --pill-mandatory-fg: #f0c866;
+  --pill-optional-bg: #3a2a58;
+  --pill-optional-fg: #cdb8f5;
+
+  color-scheme: dark;
+
+  --bg-pattern: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='160'%20height='160'%20viewBox='0%200%20160%20160'%3E%3Cg%20opacity='.42'%3E%3Cpath%20transform='translate(42%2036)%20scale(1)'%20d='M0-6l3-5%202%205c4-4%2012-6%2021-4-6%203-8%207-8%2012-4-3-8-2-10%201-3-1-6%201-8%206-2-5-5-7-8-6-2-3-6-4-10-1%200-5-2-9-8-12%209-2%2017%200%2021%204l2-5Z'%20fill='%237d5bb0'/%3E%3Cpath%20transform='translate(118%20126)%20scale(0.7)'%20d='M0-6l3-5%202%205c4-4%2012-6%2021-4-6%203-8%207-8%2012-4-3-8-2-10%201-3-1-6%201-8%206-2-5-5-7-8-6-2-3-6-4-10-1%200-5-2-9-8-12%209-2%2017%200%2021%204l2-5Z'%20fill='%237d5bb0'/%3E%3Cg%20transform='translate(116%2050)'%3E%3Cpath%20d='M-2-14c0-5%203-7%206-7l1%203c-2%200-3%202-3%204Z'%20fill='%236a9a3a'/%3E%3Cellipse%20cx='-8'%20rx='10'%20ry='13'%20fill='%23d96a12'/%3E%3Cellipse%20cx='8'%20rx='10'%20ry='13'%20fill='%23d96a12'/%3E%3Cellipse%20rx='9'%20ry='14'%20fill='%23f08a24'/%3E%3Cpath%20d='M-9-2l4-6%204%206Zm10%200l4-6%204%206Zm-11%204h20c-2%206-18%206-20%200Z'%20fill='%2317111f'/%3E%3C/g%3E%3Cpath%20d='M44%20104a18%2018%200%201%200%2014%2028%2015%2015%200%200%201-14-28Z'%20fill='%23f3dc9a'/%3E%3C/g%3E%3C/svg%3E");
+}
+
 * { box-sizing: border-box; }
 
 html {
@@ -1553,6 +1744,13 @@ label {
 /* A ticked-off row recedes so what's still open reads first. Only the text
    and icon fade — the green tick stays at full strength. */
 .occurrence-row.done .task-row-main { opacity: 0.55; }
+/* "Who does it today?" takes the full width under the chore it's for. */
+.occurrence-row:has(.swap-picker) { flex-wrap: wrap; }
+.occurrence-row:has(.swap-picker) .task-row-main { flex: 1 1 0; }
+.swap-picker { flex: 1 0 100%; padding-bottom: 4px; }
+.swap-picker .section-label { margin-top: 0; margin-left: 0; padding-left: 0; }
+.swap-picker .toggle-chip { min-height: 44px; }
+.swap-picker .toggle-chip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .occurrence-row.done .task-title { text-decoration: line-through; }
 
 /* Shown above the list once a child's required chores are all done. */
@@ -1581,6 +1779,48 @@ label {
 }
 .occurrence-group:first-child {
   margin-top: 6px;
+}
+
+/* Days in a row with every must-do done, beside the list's heading. */
+.streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--green);
+  font-size: 0.85rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.streak .material-symbols-outlined { overflow: hidden; font-size: 18px; }
+.heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+/* Unfolds yesterday's leftover chores under today's list. */
+.catch-up-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.catch-up-toggle .material-symbols-outlined { flex: none; overflow: hidden; color: var(--muted); }
+.catch-up-label { flex: 1; min-width: 0; }
+.catch-up-count { flex: none; color: var(--muted); font-weight: 400; }
+@media (hover: hover) {
+  .catch-up-toggle:hover { background: var(--surface-sunken); }
 }
 
 /* History rows for occurrences that were due but never completed — dimmed
@@ -1613,6 +1853,23 @@ label {
   margin-top: 12px;
 }
 
+/* A savings goal: title and percentage over a bar. */
+.goal { margin-top: 14px; }
+.goal-head { display: flex; align-items: center; gap: 8px; }
+.goal-head .material-symbols-outlined { flex: none; overflow: hidden; color: var(--accent); }
+.goal-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.goal-percent { flex: none; color: var(--muted); }
+.goal-bar {
+  height: 10px;
+  margin: 8px 0 6px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--surface-sunken);
+}
+.goal-bar div { height: 100%; border-radius: 5px; background: var(--accent); }
+.goal.reached .goal-head .material-symbols-outlined { color: var(--green); }
+.goal.reached .goal-bar div { background: var(--green); }
+
 /* The big round tick that completes a task — sized as a proper thumb
    target, not a 32px dot. */
 .checkbtn {
@@ -1637,6 +1894,47 @@ label {
 @media (hover: hover) {
   .checkbtn.done:hover { background: var(--green); border-color: var(--green); }
 }
+/* The weekly summary on History. */
+.week-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center; }
+.week-head h2 { margin: 0; }
+.week-child { padding: 14px 0; border-top: 1px solid var(--border); }
+.week-head + .week-child { margin-top: 12px; }
+.week-child:last-child { padding-bottom: 0; }
+.week-child-head { display: flex; align-items: center; gap: 12px; }
+.week-child-head .task-row-text { flex: 1; min-width: 0; }
+.week-earned { text-align: right; }
+.week-earned, .week-child-head .task-meta span { white-space: nowrap; }
+.week-days { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 12px; }
+.week-day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.75rem; color: var(--muted); }
+.week-dot {
+  width: 26px;
+  height: 26px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+.week-dot .material-symbols-outlined { font-size: 17px; }
+.week-dot.done { background: var(--pill-child-bg); color: var(--pill-child-fg); }
+.week-dot.part { background: var(--pill-mandatory-bg); color: var(--pill-mandatory-fg); }
+.week-dot.missed { background: var(--pill-notcompleted-bg); color: var(--pill-notcompleted-fg); }
+.week-dot.open { border-color: var(--border); }
+.week-dot.none { width: 6px; height: 6px; margin: 10px 0; background: var(--border); border: none; }
+/* Ticked, and waiting for a parent: amber, between empty and green. */
+.checkbtn.waiting {
+  background: var(--pill-mandatory-bg);
+  border-color: var(--pill-mandatory-fg);
+  color: var(--pill-mandatory-fg);
+}
+@media (hover: hover) {
+  .checkbtn.waiting:hover { background: var(--pill-mandatory-bg); border-color: var(--accent); }
+}
+.waiting-text { color: var(--pill-mandatory-fg); }
+.approvals .row { flex-wrap: wrap; gap: 8px; }
+.approvals .actions { margin-left: auto; }
+.approve-all { width: 100%; margin-top: 12px; }
 .checkbtn.todo {
   background: transparent;
   color: transparent;
@@ -2270,4 +2568,156 @@ html.icons-unavailable .material-symbols-outlined::before {
   :root[data-theme="hacker"] body::after { animation: none; }
   /* A blinking cursor isn't motion, so keep it blinking. */
   :root[data-theme="hacker"] .screen-title::after { animation-duration: 1s !important; }
+}
+
+/* ---- christmas theme extras -------------------------------------------
+   The parts of the clock.apphub.casa Christmas look that aren't just
+   tokens. Decorations are pseudo-elements and one canvas (app/snow.js), so
+   no markup changes; all of them ignore the pointer. Animations stick to
+   opacity and transform: kiosks run this for weeks. */
+
+/* Bokeh: out-of-focus tree lights, warmest along the top, under a dark wash
+   so they stay in the background. Drawn once, never moves; only shows
+   between the (opaque) cards. */
+:root[data-theme="christmas"] body {
+  background-image:
+    radial-gradient(ellipse 120% 90% at 50% 45%, transparent 40%, rgba(14, 9, 8, 0.4)),
+    radial-gradient(circle 5.5vmax at 8% 18%, rgba(255, 190, 100, 0.60), rgba(255, 190, 100, 0.38) 55%, transparent 72%),
+    radial-gradient(circle 3.5vmax at 18% 8%, rgba(255, 220, 150, 0.57), rgba(255, 220, 150, 0.30) 55%, transparent 72%),
+    radial-gradient(circle 4vmax at 30% 30%, rgba(230, 90, 60, 0.42), rgba(230, 90, 60, 0.23) 55%, transparent 72%),
+    radial-gradient(circle 6vmax at 41% 6%, rgba(255, 200, 110, 0.49), rgba(255, 200, 110, 0.27) 55%, transparent 72%),
+    radial-gradient(circle 7vmax at 57% 3%, rgba(255, 186, 90, 0.57), rgba(255, 186, 90, 0.30) 55%, transparent 72%),
+    radial-gradient(circle 3vmax at 66% 16%, rgba(255, 230, 170, 0.57), rgba(255, 230, 170, 0.30) 55%, transparent 72%),
+    radial-gradient(circle 5vmax at 80% 9%, rgba(240, 120, 70, 0.46), rgba(240, 120, 70, 0.25) 55%, transparent 72%),
+    radial-gradient(circle 6.5vmax at 94% 26%, rgba(255, 196, 110, 0.57), rgba(255, 196, 110, 0.30) 55%, transparent 72%),
+    radial-gradient(circle 4.5vmax at 3% 55%, rgba(255, 170, 80, 0.46), rgba(255, 170, 80, 0.25) 55%, transparent 72%),
+    radial-gradient(circle 3.5vmax at 97% 62%, rgba(255, 220, 150, 0.42), rgba(255, 220, 150, 0.23) 55%, transparent 72%),
+    radial-gradient(circle 5vmax at 12% 88%, rgba(220, 80, 60, 0.38), rgba(220, 80, 60, 0.19) 55%, transparent 72%),
+    radial-gradient(circle 6vmax at 88% 92%, rgba(255, 186, 90, 0.46), rgba(255, 186, 90, 0.25) 55%, transparent 72%),
+    radial-gradient(circle 4vmax at 52% 97%, rgba(255, 210, 140, 0.30), rgba(255, 210, 140, 0.15) 55%, transparent 72%),
+    radial-gradient(60rem 30rem at 50% -6%, rgba(255, 176, 80, 0.2), transparent 65%),
+    radial-gradient(40rem 30rem at 0% 100%, rgba(190, 60, 40, 0.12), transparent 60%),
+    radial-gradient(40rem 30rem at 100% 100%, rgba(190, 60, 40, 0.12), transparent 60%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+/* Festive headings in a gold script: the screen titles and the app name in
+   the kiosk's bar. Amounts, names and chores keep the plain font. Script
+   fonts read small, so they're scaled up. */
+:root[data-theme="christmas"] :is(.screen-title, .appbar > .appbar-inner > .appbar-family) {
+  font-family: "Dancing Script", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: 0;
+  background: var(--gold-metal);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+:root[data-theme="christmas"] .screen-title { font-size: 2.3rem; line-height: 1.15; }
+:root[data-theme="christmas"] .appbar > .appbar-inner > .appbar-family { font-size: 1.45rem; }
+/* A gold star after each screen title; it twinkles now and then. */
+:root[data-theme="christmas"] .screen-title::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: 0.25em;
+  vertical-align: 0.35em;
+  background: var(--gold-metal);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  animation: xmas-twinkle 5.3s ease-in-out infinite;
+}
+@keyframes xmas-twinkle { 0%, 84%, 100% { scale: 1; rotate: 0deg; } 90% { scale: 1.35; rotate: 18deg; } 95% { scale: 0.9; } }
+:root[data-theme="christmas"] .card h2 { color: #f1d999; }
+
+/* Primary buttons in metallic gold. :where() keeps this at the specificity
+   of a bare button, so every button with a class of its own (tab bar,
+   check buttons, segmented controls, secondary/ghost/danger) keeps its
+   look (they all reset background, so only the gradient needs to be set
+   here: a border or shadow would leak onto them); hover drops back to the
+   solid --accent-hover. */
+:where(:root[data-theme="christmas"]) button {
+  background-image: var(--gold-metal);
+}
+/* White on gold reads poorly; the avatars take the dark ink instead. */
+:root[data-theme="christmas"] .avatar:not(.child) { color: var(--accent-fg); }
+
+/* A light string hanging under the app bar; half the bulbs glow, then the
+   others. The glows are tiles the same width as the string's, so they stay
+   on their bulbs, and twice as tall so they aren't cut off. */
+:root[data-theme="christmas"] .appbar { --lh: 16px; }
+:root[data-theme="christmas"] .appbar::after,
+:root[data-theme="christmas"] .appbar::before,
+:root[data-theme="christmas"] .appbar > .appbar-inner::before {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  background-repeat: repeat-x;
+  background-position: 0 0;
+}
+:root[data-theme="christmas"] .appbar::after {
+  height: var(--lh);
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20120%2024'%3E%3Cpath%20d='M0%203Q30%2014%2060%203Q90%2014%20120%203'%20fill='none'%20stroke='%234d6b45'%20stroke-width='1.6'/%3E%3Cg%20stroke='%237a6650'%20stroke-width='2.4'%3E%3Cpath%20d='M15%207v3M45%207v3M75%207v3M105%207v3'/%3E%3C/g%3E%3Cellipse%20cx='15'%20cy='14'%20rx='3.6'%20ry='5'%20fill='%23e5484d'/%3E%3Cellipse%20cx='45'%20cy='14'%20rx='3.6'%20ry='5'%20fill='%23f2c14e'/%3E%3Cellipse%20cx='75'%20cy='14'%20rx='3.6'%20ry='5'%20fill='%233fbf6f'/%3E%3Cellipse%20cx='105'%20cy='14'%20rx='3.6'%20ry='5'%20fill='%235b8def'/%3E%3C/svg%3E");
+  background-size: calc(var(--lh) * 5) var(--lh);
+}
+:root[data-theme="christmas"] .appbar::before,
+:root[data-theme="christmas"] .appbar > .appbar-inner::before {
+  top: calc(100% - 1px);
+  height: calc(var(--lh) * 2);
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20120%2048'%3E%3Cdefs%3E%3CradialGradient%20id='g0'%3E%3Cstop%20offset='0'%20stop-color='%23ff6b6b'%20stop-opacity='0.95'/%3E%3Cstop%20offset='0.35'%20stop-color='%23ff6b6b'%20stop-opacity='0.45'/%3E%3Cstop%20offset='1'%20stop-color='%23ff6b6b'%20stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient%20id='g1'%3E%3Cstop%20offset='0'%20stop-color='%236be395'%20stop-opacity='0.95'/%3E%3Cstop%20offset='0.35'%20stop-color='%236be395'%20stop-opacity='0.45'/%3E%3Cstop%20offset='1'%20stop-color='%236be395'%20stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle%20cx='15'%20cy='14'%20r='17'%20fill='url(%23g0)'/%3E%3Ccircle%20cx='75'%20cy='14'%20r='17'%20fill='url(%23g1)'/%3E%3C/svg%3E");
+  background-size: calc(var(--lh) * 5) calc(var(--lh) * 2);
+  animation: xmas-glow 1.6s ease-in-out infinite alternate;
+}
+:root[data-theme="christmas"] .appbar > .appbar-inner::before { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20120%2048'%3E%3Cdefs%3E%3CradialGradient%20id='g0'%3E%3Cstop%20offset='0'%20stop-color='%23ffd36e'%20stop-opacity='0.95'/%3E%3Cstop%20offset='0.35'%20stop-color='%23ffd36e'%20stop-opacity='0.45'/%3E%3Cstop%20offset='1'%20stop-color='%23ffd36e'%20stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient%20id='g1'%3E%3Cstop%20offset='0'%20stop-color='%238fb4ff'%20stop-opacity='0.95'/%3E%3Cstop%20offset='0.35'%20stop-color='%238fb4ff'%20stop-opacity='0.45'/%3E%3Cstop%20offset='1'%20stop-color='%238fb4ff'%20stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle%20cx='45'%20cy='14'%20r='17'%20fill='url(%23g0)'/%3E%3Ccircle%20cx='105'%20cy='14'%20r='17'%20fill='url(%23g1)'/%3E%3C/svg%3E"); animation-delay: -1.6s; }
+@keyframes xmas-glow { from { opacity: 0.1; } to { opacity: 1; } }
+
+/* Snow lying along the top of every card. */
+:root[data-theme="christmas"] .card { position: relative; }
+:root[data-theme="christmas"] .card::after {
+  content: "";
+  position: absolute;
+  inset: -1px -1px auto;
+  height: 11px;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20120%2014'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0%200H120V6.5C112%206.5%20110%2010.5%20103%2010.5S95%207.5%2089%207.5%2081%2011.5%2074%2011.5%2067%207.5%2061%207.5%2054%209.5%2047%209.5%2040%206.5%2033%206.5%2026%2010.5%2019%2010.5%2012%206.5%200%206.5Z'%20fill='%23b9b3ae'%20opacity='0.85'/%3E%3Cpath%20d='M0%200H120V5C112%205%20110%209%20103%209S95%206%2089%206%2081%2010%2074%2010%2067%206%2061%206%2054%208%2047%208%2040%205%2033%205%2026%209%2019%209%2012%205%200%205Z'%20fill='%23f4efe8'/%3E%3Cpath%20d='M72%209.5C72%2012%2073%2013.5%2074%2013.5S76%2012%2076%209.5Z'%20fill='%23f4efe8'/%3E%3C/svg%3E") repeat-x 0 0 / 110px 100%;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* Snow on the ground: on top of the tab bar on a phone, along the bottom of
+   the window on a wide screen (where the tab bar moves up under the app bar). */
+:root[data-theme="christmas"] .tabbar::before,
+:root[data-theme="christmas"] body::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 14px;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%2020'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0%2020V9C20%209%2030%203%2052%203S82%2011%20104%2011%20134%204%20154%204%20182%209%20200%209V20Z'%20fill='%23b9b3ae'%20opacity='0.85'/%3E%3Cpath%20d='M0%2020V11C22%2011%2032%206%2054%206S84%2013%20106%2013%20136%207%20156%207%20182%2011%20200%2011V20Z'%20fill='%23f4efe8'/%3E%3C/svg%3E") repeat-x 0 100% / 240px 100%;
+  pointer-events: none;
+}
+:root[data-theme="christmas"] body::after { display: none; }
+@media (min-width: 760px) {
+  :root[data-theme="christmas"] .tabbar::before { display: none; }
+  :root[data-theme="christmas"] body::after { display: block; position: fixed; bottom: 0; height: 18px; z-index: 30; }
+}
+
+/* Falling snow (app/snow.js) over the content but under the bars and
+   sheets. The script adds the canvas only in this theme, and never with
+   reduced motion. */
+.snowfall {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 35;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="christmas"] :is(.screen-title::after, .appbar::before, .appbar > .appbar-inner::before) { animation: none; }
 }

@@ -15,6 +15,7 @@
 const fs = require("fs");
 const path = require("path");
 const { open, done, apiLogin } = require("./lib");
+const { backdateTasks } = require("./backdate");
 
 const OUT_DIR = path.join(__dirname, "..", "..", "..", "web", "screenshots");
 
@@ -85,6 +86,8 @@ async function seed(api, spec) {
       childIds: [child.id],
     });
     if (t.done) doneToday.push(task.id);
+    // A task is only due from the day it was created; give it the week.
+    backdateTasks([task.id], `${daysAgo(7)}T00:00:00Z`);
     // Last week's history. Only a week: the API records every completion
     // as done *now*, so anything older would still land in Balance's "last
     // 7 days" total and make it larger than the month. Deterministic, so a

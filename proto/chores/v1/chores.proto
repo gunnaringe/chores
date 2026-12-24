@@ -41,6 +41,13 @@ message Family {
   string id = 1;
   string name = 2;
   google.protobuf.Timestamp created_at = 3;
+  // IANA time zone name (e.g. "Europe/Oslo") that decides where the
+  // family's day starts and ends: what "today" is for completing a chore,
+  // earned-today and this-week figures. Empty means it was never set, and
+  // the server then counts days in UTC.
+  string time_zone = 4;
+  // Whether ChildSummary.streak is counted and shown. Off by default.
+  bool streaks_enabled = 5;
 }
 
 message User {
@@ -136,6 +143,17 @@ enum TaskClassification {
   TASK_CLASSIFICATION_OPTIONAL = 2;
 }
 
+// How several assigned children share a task.
+enum TaskRotation {
+  // Everyone: each child gets their own occurrence every time it's due.
+  TASK_ROTATION_UNSPECIFIED = 0;
+  // One child at a time, the next one each time it's due.
+  TASK_ROTATION_EACH_TIME = 1;
+  // One child at a time, the next one each week (from Monday) it's due in. A
+  // week it isn't due at all uses up nobody's turn.
+  TASK_ROTATION_WEEKLY = 2;
+}
+
 message Task {
   // 5 was price_cents (int64), superseded by `price`.
   // 6 was schedule (a raw cron string), 11-14 were repeat_mode,
@@ -166,6 +184,20 @@ message Task {
   // completed. Nothing currently returns a deleted task, so this is unset
   // on every Task the API hands out today.
   google.protobuf.Timestamp deleted_at = 18;
+  // A tick by anyone but a parent only claims the chore is done; it earns
+  // nothing until a parent completes it. See TaskOccurrence.claimed_at.
+  bool needs_approval = 19;
+  // With a rotation, child_ids is the order they take turns in, and
+  // child_ids[0] had the turn on the first due date from rotation_from
+  // (YYYY-MM-DD, set by the server).
+  TaskRotation rotation = 20;
+  string rotation_from = 21;
+  // Whose turn it is today or, when it isn't due today, the next time it is.
+  // Empty without a rotation. A swap for today doesn't change it.
+  string turn_child_id = 22;
+  // The child who has today's turn instead of turn_child_id: see SwapTurn.
+  // Empty when nobody has.
+  string swapped_to_child_id = 23;
 }
 
 // One instance of a task, for one child, on one calendar date — the single
@@ -228,8 +260,21 @@ message TaskOccurrence {
   TaskClassification classification = 12;
 
   // Unset while the occurrence is due but not completed — the single
-  // source of truth for whether it's done.
+  // source of truth for whether it's done and earned.
   google.protobuf.Timestamp completed_at = 11;
+
+  // Set while a tick waits for a parent's approval, and never together with
+  // completed_at. A parent approves with CompleteTask and turns it down with
+  // UncompleteTask.
+  google.protobuf.Timestamp claimed_at = 14;
+  // Read live from the task: whether a tick by anyone but a parent claims
+  // this rather than completing it.
+  bool needs_approval = 15;
+
+  // CompleteTask would refuse this occurrence whoever asks, because its
+  // task has since been deleted or is no longer assigned to this child. It
+  // is history, not something to offer a tick for.
+  bool closed = 13;
 }
 
 message Payout {
@@ -245,6 +290,28 @@ message Payout {
   Money amount = 8;
 }
 
+// Money added to or taken from a child's balance outside of chores: a
+// birthday gift, a bonus for extra help, a deduction for something broken.
+// Kept apart from earnings, so what a child earned stays what they worked for.
+message Adjustment {
+  string id = 1;
+  string child_id = 2;
+  string family_id = 3;
+  // Positive for a bonus, negative for a deduction. Never zero.
+  Money amount = 4;
+  // Why. Always set on a deduction, optional on a bonus.
+  string note = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+// Something a child is saving up for. One at a time. It only gives the
+// balance something to be measured against: no money is set aside, and
+// removing or reaching a goal moves none.
+message SavingsGoal {
+  string title = 1;
+  Money amount = 2;
+}
+
 message ChildSummary {
   // 2-5 and 7-8 were the *_cents int64 variants of the Money fields below.
   reserved 2, 3, 4, 5, 7, 8;
@@ -253,6 +320,7 @@ message ChildSummary {
   google.protobuf.Timestamp last_payout_at = 6;
 
   Money earned_last_7_days = 9;
+  // What the child is owed: total_earned + total_adjustments - total_paid_out.
   Money balance = 10;
   Money total_earned = 11;
   Money total_paid_out = 12;
@@ -262,6 +330,26 @@ message ChildSummary {
   // elsewhere — distinct from earned_last_7_days, which is a rolling
   // window rather than a calendar week.
   Money earned_this_week = 14;
+  // Bonuses minus deductions; negative when more was deducted than given.
+  // Not part of any earned_* figure.
+  Money total_adjustments = 15;
+  // Unset when the child has no goal. Progress is balance against its amount.
+  SavingsGoal goal = 16;
+  // Unset unless Family.streaks_enabled.
+  Streak streak = 17;
+}
+
+// Days in a row a child finished every must-do chore. A day with no must-do
+// chores neither counts nor breaks it, and a chore from yesterday ticked off
+// late mends it.
+message Streak {
+  int32 days = 1;
+  // Whether days already includes today. While today's must-dos are still
+  // open the streak stands at yesterday's count: the day isn't lost yet.
+  bool includes_today = 2;
+  // The streak is unbroken as far back as history is kept, so it may be
+  // longer than days.
+  bool at_least = 3;
 }
 
 // One calendar month's completed earnings for a single child. Recent
@@ -283,6 +371,9 @@ message CreateFamilyRequest {
   // to their login identity. This is their display name; if empty, their
   // login profile's name (or email) is used.
   string parent_name = 2;
+  // Optional IANA time zone name; see Family.time_zone. A name the server
+  // doesn't know is ignored rather than failing the call.
+  string time_zone = 3;
 }
 message CreateFamilyResponse {
   Family family = 1;
@@ -324,7 +415,7 @@ message DisableDashboardRequest {
 message DisableDashboardResponse {}
 
 // Deletes the family outright: every user, task, occurrence, payout,
-// invitation, and push subscription tied to it, via cascading foreign
+// adjustment, invitation, and push subscription tied to it, via cascading foreign
 // keys. Any parent in the family may do this — there's no "last parent"
 // restriction here, unlike LeaveFamily, since deleting is the family's own
 // end rather than one member stepping away from an otherwise-continuing one.
@@ -335,7 +426,12 @@ message DeleteFamilyResponse {}
 
 message UpdateFamilyRequest {
   string family_id = 1;
+  // Each field left empty is left unchanged; at least one must be set.
   string name = 2;
+  // IANA time zone name; see Family.time_zone.
+  string time_zone = 3;
+  // See Family.streaks_enabled.
+  optional bool streaks_enabled = 4;
 }
 message UpdateFamilyResponse {
   Family family = 1;
@@ -379,7 +475,7 @@ message LeaveFamilyRequest {
 message LeaveFamilyResponse {}
 
 // A parent removing a child from the family. This cascades away the
-// child's task assignments, occurrence history, and payout history along
+// child's task assignments, occurrence history, payouts, and adjustments along
 // with their user row, so it's meant to be used deliberately (the UI
 // confirms with a typed word, not just a click) rather than for routine
 // cleanup.
@@ -409,6 +505,10 @@ message CreateTaskRequest {
   // Required. Exactly one kind must be set, and populated consistently —
   // see the per-kind field comments.
   Schedule schedule = 14;
+  // See Task.needs_approval.
+  bool needs_approval = 15;
+  // With a rotation, the first of child_ids starts.
+  TaskRotation rotation = 16;
 }
 message CreateTaskResponse {
   Task task = 1;
@@ -431,8 +531,30 @@ message UpdateTaskRequest {
   TaskClassification classification = 13;
   Money price = 14;
   Schedule schedule = 15;
+  // See Task.needs_approval. Unset leaves it unchanged, so a client from
+  // before it existed can't turn it off by editing something else.
+  optional bool needs_approval = 16;
+  // Unset leaves it unchanged, like needs_approval.
+  optional TaskRotation rotation = 17;
+  // Gives the turn to this child, one of child_ids. Empty keeps whose turn
+  // it is, or passes it on when that child is no longer assigned.
+  string turn_child_id = 18;
 }
 message UpdateTaskResponse {
+  Task task = 1;
+}
+
+// Gives one day's turn at a chore with a rotation to another child. Every
+// other turn stays as it was. Parents only. A later UpdateTask that changes
+// the turns, the children or the schedule drops it.
+message SwapTurnRequest {
+  string task_id = 1;
+  // YYYY-MM-DD. Only the family's today, for now.
+  string due_date = 2;
+  // One of the task's child_ids. The child whose turn it was undoes a swap.
+  string child_id = 3;
+}
+message SwapTurnResponse {
   Task task = 1;
 }
 
@@ -474,6 +596,8 @@ message ListTaskOccurrencesRequest {
   // unpaginated. A max applies when set.
   int32 limit = 6;
   int32 offset = 7;
+  // Only occurrences with claimed_at set.
+  bool awaiting_approval = 8;
 }
 message ListTaskOccurrencesResponse {
   repeated TaskOccurrence occurrences = 1;
@@ -487,6 +611,9 @@ message CompleteTaskRequest {
   string child_id = 2;
   string due_date = 3; // YYYY-MM-DD, defaults to today if empty
 }
+
+// The occurrence comes back with claimed_at instead of completed_at when the
+// task needs approval and the caller isn't a parent.
 message CompleteTaskResponse {
   TaskOccurrence occurrence = 1;
 }
@@ -512,6 +639,9 @@ message ListChildSummariesRequest {
 }
 message ListChildSummariesResponse {
   repeated ChildSummary summaries = 1;
+  // Family.time_zone, for the kiosk, which has no Family to read it from.
+  // Empty when the family hasn't set one.
+  string time_zone = 2;
 }
 
 message ListMonthlyEarningsRequest {
@@ -547,6 +677,60 @@ message ListPayoutsRequest {
 message ListPayoutsResponse {
   repeated Payout payouts = 1;
 }
+
+// Removes a payout recorded by mistake, which puts its amount back on the
+// child's balance. Parents only.
+message DeletePayoutRequest {
+  string payout_id = 1;
+}
+message DeletePayoutResponse {}
+
+// Parents only. A deduction needs a note, and may not exceed the child's
+// balance: a child never ends up owing money.
+message CreateAdjustmentRequest {
+  string child_id = 1;
+  // Positive for a bonus, negative for a deduction.
+  Money amount = 2;
+  string note = 3;
+}
+message CreateAdjustmentResponse {
+  Adjustment adjustment = 1;
+}
+
+// Most recent first. A child only ever sees their own.
+message ListAdjustmentsRequest {
+  string family_id = 1;
+  string child_id = 2; // optional filter
+}
+message ListAdjustmentsResponse {
+  repeated Adjustment adjustments = 1;
+}
+
+// Undoes a bonus or deduction recorded by mistake. Parents only. Refused for
+// a bonus that has already been paid out, since removing it would take the
+// balance below zero; undo the payout first.
+message DeleteAdjustmentRequest {
+  string adjustment_id = 1;
+}
+message DeleteAdjustmentResponse {}
+
+// Sets the child's goal, replacing any they had. The child themselves or a
+// parent.
+message SetSavingsGoalRequest {
+  string child_id = 1;
+  string title = 2;
+  Money amount = 3;
+}
+message SetSavingsGoalResponse {
+  SavingsGoal goal = 1;
+}
+
+// Removes the child's goal, if they have one. The child themselves or a
+// parent.
+message DeleteSavingsGoalRequest {
+  string child_id = 1;
+}
+message DeleteSavingsGoalResponse {}
 
 // ---- Membership and invitations -------------------------------------------
 
@@ -657,6 +841,10 @@ message GetPushConfigResponse {
 message SubscribeToPushRequest {
   string user_id = 1;
   PushSubscription subscription = 2;
+  // UI language of the subscribing device ("en", "nb", "nn", "sv"), which
+  // notifications to it are written in. Empty or unknown means English.
+  // Re-subscribing the same endpoint updates it.
+  string lang = 3;
 }
 message SubscribeToPushResponse {}
 
@@ -767,6 +955,7 @@ service ChoresService {
 
   rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse);
   rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse);
+  rpc SwapTurn(SwapTurnRequest) returns (SwapTurnResponse);
   rpc DeleteTask(DeleteTaskRequest) returns (DeleteTaskResponse);
   rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
   rpc ListTaskOccurrences(ListTaskOccurrencesRequest) returns (ListTaskOccurrencesResponse);
@@ -780,6 +969,14 @@ service ChoresService {
 
   rpc CreatePayout(CreatePayoutRequest) returns (CreatePayoutResponse);
   rpc ListPayouts(ListPayoutsRequest) returns (ListPayoutsResponse);
+  rpc DeletePayout(DeletePayoutRequest) returns (DeletePayoutResponse);
+
+  rpc CreateAdjustment(CreateAdjustmentRequest) returns (CreateAdjustmentResponse);
+  rpc ListAdjustments(ListAdjustmentsRequest) returns (ListAdjustmentsResponse);
+  rpc DeleteAdjustment(DeleteAdjustmentRequest) returns (DeleteAdjustmentResponse);
+
+  rpc SetSavingsGoal(SetSavingsGoalRequest) returns (SetSavingsGoalResponse);
+  rpc DeleteSavingsGoal(DeleteSavingsGoalRequest) returns (DeleteSavingsGoalResponse);
 
   rpc GetMyMembership(GetMyMembershipRequest) returns (GetMyMembershipResponse);
   rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);

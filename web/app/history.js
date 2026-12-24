@@ -5,6 +5,7 @@ import { call } from "./api.js";
 import { loadFamilyData, state, withError } from "./state.js";
 import { classificationPillHtml, dayBeforeStr, el, escapeHtml, formatAmount, formatDateStr, mondayOfWeekStr, taskIconHtml, todayStr } from "./helpers.js";
 import { render, rerenderPreservingFocus } from "./shell.js";
+import { renderWeekCard, resetWeekUiState } from "./week.js";
 
 // ---- History tab (parents): today/yesterday/this week, with an
 // incrementally-loaded "later" bucket and a search box -----------------------------------------------------
@@ -99,6 +100,7 @@ function occurrenceKey(occ) {
 let confirmingToggleKey = null;
 
 export function resetHistoryUiState() {
+  resetWeekUiState();
   confirmingToggleKey = null;
 }
 
@@ -116,6 +118,7 @@ async function toggleOccurrenceCompletion(occ) {
     // task's current price.
     const resp = await call("CompleteTask", { taskId: occ.taskId, childId: occ.childId, dueDate: occ.dueDate });
     occ.completedAt = resp.occurrence ? resp.occurrence.completedAt : null;
+    occ.claimedAt = null;
     if (resp.occurrence) occ.amount = resp.occurrence.amount;
   }
   // Reloads historyRecent along with everything else the change affects —
@@ -131,7 +134,7 @@ function renderHistoryRow(occ) {
   const actionIcon = occ.completedAt ? "close" : "check";
   const actionLabel = occ.completedAt ? t("history.markIncomplete") : t("history.markComplete");
   const confirmLabel = occ.completedAt ? t("history.confirmMarkIncomplete") : t("history.confirmMarkComplete");
-  const badge = occ.completedAt ? "" : ` · <span class="pill notcompleted">${escapeHtml(t("history.notCompletedBadge"))}</span>`;
+  const badge = occ.completedAt ? "" : ` · <span class="pill notcompleted">${escapeHtml(occ.claimedAt ? t("today.waiting") : t("history.notCompletedBadge"))}</span>`;
   // The amount rides in the meta line rather than as a separate right-hand
   // column: on a phone, name + date + money + button competing for one row
   // just wrapped the button onto a line of its own.
@@ -193,6 +196,10 @@ function renderHistoryGroup(heading, occurrences) {
 export function renderHistoryTab() {
   const wrap = el(`<div></div>`);
 
+  // A search is about finding one chore, so its results go straight below it.
+  const week = state.historySearchResults === null && renderWeekCard();
+  if (week) wrap.appendChild(week);
+
   const searchCard = el(`
     <div class="card" style="padding:12px 16px;">
       <input type="search" id="history-search" class="input-full" autocomplete="off" placeholder="${escapeHtml(t("history.searchPlaceholder"))}" />
@@ -222,7 +229,7 @@ export function renderHistoryTab() {
   // (see loadFamilyData/loadHistoryLater/loadHistorySearch); this just
   // controls which of them get rendered, so toggling the checkbox never
   // needs a fresh network round trip.
-  const visible = (occs) => (state.historyShowIncomplete ? occs : occs.filter((o) => o.completedAt));
+  const visible = (occs) => (state.historyShowIncomplete ? occs : occs.filter((o) => o.completedAt || o.claimedAt));
 
   if (state.historySearchResults !== null) {
     const results = renderHistoryGroup(t("history.searchResultsHeading"), visible(state.historySearchResults));

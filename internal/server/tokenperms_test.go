@@ -85,6 +85,7 @@ func TestTokenPermissions_DefaultsReadAndTickOnly(t *testing.T) {
 		"CompleteTask":              http.StatusOK,
 		"CreateTask":                http.StatusForbidden,
 		"CreatePayout":              http.StatusForbidden,
+		"DeletePayout":              http.StatusForbidden,
 		"DeleteFamily":              http.StatusForbidden,
 		"CreatePersonalAccessToken": http.StatusForbidden,
 		"NoSuchMethod":              http.StatusForbidden,
@@ -261,5 +262,41 @@ func TestTokenFamilies_OnlyYourOwnFamilies(t *testing.T) {
 	}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("got %v, want InvalidArgument", err)
+	}
+}
+
+// These name a user, not a family, so the limit has to follow the user to
+// their family.
+func TestTokenFamilies_LimitFollowsTheUser(t *testing.T) {
+	s := newTestServer(t)
+	ctx := withIdentity("auth0|perm-families-user")
+	famA, err := s.CreateFamily(ctx, connect.NewRequest(&v1.CreateFamilyRequest{Name: "A", ParentName: "P"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	famB, err := s.CreateFamily(ctx, connect.NewRequest(&v1.CreateFamilyRequest{Name: "B", ParentName: "P"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := s.CreateUser(ctx, connect.NewRequest(&v1.CreateUserRequest{
+		FamilyId: famB.Msg.Family.Id, Name: "Kid", Role: v1.UserRole_USER_ROLE_CHILD,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited := createToken(t, s, ctx, &v1.CreatePersonalAccessTokenRequest{
+		Name: "only A", Permissions: allTokenPermissions(), FamilyIds: []string{famA.Msg.Family.Id},
+	})
+	id := child.Msg.User.Id
+	for method, body := range map[string]string{
+		"UpdateUser":        `{"userId":"` + id + `","name":"x"}`,
+		"RemoveChild":       `{"childId":"` + id + `"}`,
+		"SetSavingsGoal":    `{"childId":"` + id + `","title":"x","amount":{"cents":"100"}}`,
+		"DeleteSavingsGoal": `{"childId":"` + id + `"}`,
+	} {
+		rec := callWithTokenBody(t, s, limited, method, body)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "limited to other families") {
+			t.Errorf("%s in B: got %d %s, want 403", method, rec.Code, rec.Body.String())
+		}
 	}
 }

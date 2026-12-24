@@ -12,19 +12,22 @@
 //
 // v16: prices and amounts became a Money message, the repeat fields became
 // a Schedule oneof, and completions folded into occurrences.
-const CACHE_NAME = "chores-shell-v41";
+const CACHE_NAME = "chores-shell-v55";
 const PRECACHE_URLS = [
   "/app/api.js",
   "/app/balance.js",
   "/app/dashboard.js",
   "/app/family.js",
+  "/app/goal.js",
   "/app/helpers.js",
   "/app/history.js",
+  "/app/week.js",
   "/app/main.js",
   "/app/push.js",
   "/app/settings.js",
   "/app/apikeys.js",
   "/app/shell.js",
+  "/app/snow.js",
   "/app/state.js",
   "/app/tasks.js",
   "/app/today.js",

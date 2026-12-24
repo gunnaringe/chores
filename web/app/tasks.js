@@ -182,6 +182,9 @@ function renderTaskList() {
   const usersById = new Map(state.users.map((u) => [u.id, u]));
   state.tasks.forEach((t_) => {
     const assignedNames = (t_.childIds || []).map((id) => (usersById.get(id) ? usersById.get(id).name : "?")).join(", ");
+    const turnUser = t_.turnChildId && usersById.get(t_.turnChildId);
+    const assigned = turnUser && t_.childIds.length > 1 ? t("taskList.turns", { names: assignedNames, name: turnUser.name }) : assignedNames;
+    const swappedTo = usersById.get(t_.swappedToChildId);
     const confirmingDelete = confirmingDeleteTaskId === t_.id;
     const row = el(`
       <div class="row">
@@ -191,7 +194,7 @@ function renderTaskList() {
             <div class="task-title">${escapeHtml(t_.title)} ${classificationPillHtml(t_)} ${
               t_.active === false ? `<span class="pill">${escapeHtml(t("taskList.paused"))}</span>` : ""
             }</div>
-            <div class="task-meta">${formatAmount(t_.price)} · ${escapeHtml(repeatLabel(t_))}${t_.description ? " · " + escapeHtml(t_.description) : ""}${assignedNames ? " · " + escapeHtml(assignedNames) : ""}</div>
+            <div class="task-meta">${formatAmount(t_.price)} · ${escapeHtml(repeatLabel(t_))}${t_.description ? " · " + escapeHtml(t_.description) : ""}${assigned ? " · " + escapeHtml(assigned) : ""}${swappedTo ? " · " + escapeHtml(t("taskList.swappedTo", { name: swappedTo.name })) : ""}</div>
           </div>
         </div>
         <div class="actions">
@@ -329,6 +332,12 @@ function renderTaskForm(existingTask, cloneSource) {
         </div>
       </div>
       <div class="field">
+        <label class="switch-row perm-row">
+          <span>${escapeHtml(t("addTask.approval"))}<span class="hint">${escapeHtml(t("addTask.approvalHint"))}</span></span>
+          <input type="checkbox" id="task-needs-approval" ${prefill && prefill.needsApproval ? "checked" : ""} />
+        </label>
+      </div>
+      <div class="field">
         <label>${escapeHtml(t("addTask.repeatLabel"))}</label>
         <div class="segmented repeat-mode-toggle">
           <button type="button" data-repeat-mode="ONCE">${escapeHtml(t("addTask.repeatOnce"))}</button>
@@ -353,6 +362,18 @@ function renderTaskForm(existingTask, cloneSource) {
       <div class="field">
         <label>${escapeHtml(t("addTask.assignLabel"))}</label>
         <div id="task-children"></div>
+        <div id="task-rotation" style="margin-top:14px;display:none;">
+          <label>${escapeHtml(t("addTask.rotationLabel"))}</label>
+          <div class="segmented rotation-toggle">
+            <button type="button" data-rotation="UNSPECIFIED">${escapeHtml(t("addTask.rotationEveryone"))}</button>
+            <button type="button" data-rotation="EACH_TIME">${escapeHtml(t("addTask.rotationEachTime"))}</button>
+            <button type="button" data-rotation="WEEKLY">${escapeHtml(t("addTask.rotationWeekly"))}</button>
+          </div>
+          <div id="task-turn-fields" style="margin-top:12px;">
+            <label for="task-turn">${escapeHtml(t("addTask.turnLabel"))}</label>
+            <select id="task-turn"></select>
+          </div>
+        </div>
       </div>
       <div class="actions stack" style="margin-top:20px;">
         <button id="save-task-btn">${escapeHtml(isEdit ? t("taskList.saveChanges") : t("addTask.addBtn"))}</button>
@@ -464,6 +485,38 @@ function renderTaskForm(existingTask, cloneSource) {
   classificationButtons.forEach((btn) => btn.addEventListener("click", () => selectClassification(btn.dataset.classification)));
   selectClassification(selectedClassification);
 
+  // Taking turns only means something for a chore that repeats and is given
+  // to more than one child, so the choice is hidden otherwise.
+  const rotationWrap = form.querySelector("#task-rotation");
+  const rotationButtons = [...form.querySelectorAll(".rotation-toggle button")];
+  const turnSelect = form.querySelector("#task-turn");
+  let selectedRotation = ((prefill && prefill.rotation) || "").replace("TASK_ROTATION_", "") || "UNSPECIFIED";
+  let selectedTurn = (prefill && prefill.turnChildId) || "";
+  const checkedChildIds = () => [...form.querySelectorAll('#task-children input[type="checkbox"]:checked')].map((cb) => cb.dataset.childId);
+  const canRotate = () => selectedRepeatMode !== "ONCE" && checkedChildIds().length > 1;
+  function updateRotationFields() {
+    rotationWrap.style.display = canRotate() ? "" : "none";
+    rotationButtons.forEach((b) => b.classList.toggle("active", b.dataset.rotation === selectedRotation));
+    form.querySelector("#task-turn-fields").style.display = selectedRotation === "UNSPECIFIED" ? "none" : "";
+    const ids = checkedChildIds();
+    // Falls back without forgetting selectedTurn: the first call comes before
+    // the chips exist, and a child unpicked by mistake gets the turn back.
+    const turn = ids.includes(selectedTurn) ? selectedTurn : ids[0];
+    turnSelect.innerHTML = children
+      .filter((c) => ids.includes(c.id))
+      .map((c) => `<option value="${escapeHtml(c.id)}" ${c.id === turn ? "selected" : ""}>${escapeHtml(c.name)}</option>`)
+      .join("");
+  }
+  rotationButtons.forEach((btn) =>
+    btn.addEventListener("click", () => {
+      selectedRotation = btn.dataset.rotation;
+      updateRotationFields();
+    })
+  );
+  turnSelect.addEventListener("change", () => {
+    selectedTurn = turnSelect.value;
+  });
+
   const repeatModeButtons = [...form.querySelectorAll(".repeat-mode-toggle button")];
   const onceFieldsWrap = form.querySelector("#repeat-once-fields");
   const weeklyFieldsWrap = form.querySelector("#repeat-weekly-fields");
@@ -488,6 +541,7 @@ function renderTaskForm(existingTask, cloneSource) {
     onceFieldsWrap.style.display = mode === "ONCE" ? "" : "none";
     weeklyFieldsWrap.style.display = mode === "WEEKLY" ? "" : "none";
     cronFieldsWrap.style.display = mode === "CRON" ? "" : "none";
+    updateRotationFields();
   }
   repeatModeButtons.forEach((btn) => btn.addEventListener("click", () => selectRepeatMode(btn.dataset.repeatMode)));
   selectRepeatMode(selectedRepeatMode);
@@ -511,9 +565,12 @@ function renderTaskForm(existingTask, cloneSource) {
       const selectAllBtn = el(`<button type="button" class="secondary">${escapeHtml(t("addTask.selectAll"))}</button>`);
       selectAllBtn.addEventListener("click", () => {
         checksWrap.querySelectorAll('input[type="checkbox"]').forEach((cb) => (cb.checked = true));
+        updateRotationFields();
       });
       childrenWrap.appendChild(selectAllBtn);
     }
+    childrenWrap.addEventListener("change", updateRotationFields);
+    updateRotationFields();
   }
 
   form.querySelector("#save-task-btn").addEventListener("click", () =>
@@ -522,7 +579,7 @@ function renderTaskForm(existingTask, cloneSource) {
       const description = form.querySelector("#task-desc").value.trim();
       const icon = selectedIconValue ? { type: "ICON_TYPE_MATERIAL_SYMBOLS", value: selectedIconValue } : undefined;
       const priceKr = parseFloat(form.querySelector("#task-price").value || "0");
-      const childIds = [...form.querySelectorAll('#task-children input[type="checkbox"]:checked')].map((cb) => cb.dataset.childId);
+      const childIds = checkedChildIds();
       if (!title) throw new Error(t("addTask.titleRequired"));
       if (!(priceKr >= 0)) throw new Error(t("addTask.pricePositive"));
       if (!childIds.length) throw new Error(t("addTask.childRequired"));
@@ -552,6 +609,9 @@ function renderTaskForm(existingTask, cloneSource) {
 
       const classification = `TASK_CLASSIFICATION_${selectedClassification}`;
       const price = { cents: Math.round(priceKr * 100) };
+      const needsApproval = form.querySelector("#task-needs-approval").checked;
+      const rotation = `TASK_ROTATION_${canRotate() ? selectedRotation : "UNSPECIFIED"}`;
+      const turnChildId = rotation === "TASK_ROTATION_UNSPECIFIED" ? "" : turnSelect.value;
       if (isEdit) {
         await call("UpdateTask", {
           taskId: existingTask.id,
@@ -563,6 +623,9 @@ function renderTaskForm(existingTask, cloneSource) {
           childIds,
           active: existingTask.active !== false,
           classification,
+          needsApproval,
+          rotation,
+          turnChildId,
         });
       } else {
         await call("CreateTask", {
@@ -572,8 +635,11 @@ function renderTaskForm(existingTask, cloneSource) {
           icon,
           price,
           schedule,
-          childIds,
+          // The first of them starts.
+          childIds: turnChildId ? [...childIds.slice(childIds.indexOf(turnChildId)), ...childIds.slice(0, childIds.indexOf(turnChildId))] : childIds,
           classification,
+          needsApproval,
+          rotation,
         });
       }
       closeTaskSheet();

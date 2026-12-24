@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -31,7 +32,8 @@ const earnedClause = `SELECT COALESCE(SUM(amount_cents), 0) FROM task_occurrence
 	WHERE child_id = ? AND completed_at IS NOT NULL`
 
 // childBalanceCents is what the child is currently owed: everything they
-// have earned, less everything already paid out. Takes a querier so a payout
+// have earned, plus bonuses and minus deductions, less everything already
+// paid out. Takes a querier so a payout
 // can read it inside the same transaction that records against it.
 func (s *Server) childBalanceCents(ctx context.Context, q querier, childID string) (int64, error) {
 	earned, err := s.totalEarnedCents(ctx, q, childID)
@@ -44,7 +46,13 @@ func (s *Server) childBalanceCents(ctx context.Context, q querier, childID strin
 	).Scan(&paidOut); err != nil {
 		return 0, err
 	}
-	return earned - paidOut.Int64, nil
+	var adjusted int64
+	if err := q.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(amount_cents), 0) FROM adjustments WHERE child_id = ?`, childID,
+	).Scan(&adjusted); err != nil {
+		return 0, err
+	}
+	return earned + adjusted - paidOut.Int64, nil
 }
 
 // totalEarnedCents is everything a child has ever earned: what their
@@ -67,69 +75,160 @@ func (s *Server) totalEarnedCents(ctx context.Context, q querier, childID string
 	return earned.Int64 + carried, nil
 }
 
-func (s *Server) computeSummary(ctx context.Context, child *v1.User) (*v1.ChildSummary, error) {
-	var earnedLast7Days, earnedToday, earnedThisWeek, totalPaidOut sql.NullInt64
-	sevenDaysAgo := formatTime(nowUTC().AddDate(0, 0, -7))
-	today := scheduling.FormatDate(nowUTC())
-	startOfWeek := scheduling.FormatDate(mondayOfWeek(nowUTC()))
+// computeSummaries builds the summaries for children, in the same order.
+// familyToday is the family's current date (see familyToday), so
+// earned-today and this-week follow the family's day rather than UTC's.
+//
+// One query per source covers every child, however many there are: this runs
+// on every refresh of every open page and kiosk. The two occurrence queries
+// stay separate because each has its own index
+// (idx_occurrences_earned_by_completed, idx_occurrences_earned_by_due):
+// merged, the figures bounded by due date would be computed by reading the
+// child's whole history from the table.
+func (s *Server) computeSummaries(ctx context.Context, children []*v1.User, familyToday time.Time) ([]*v1.ChildSummary, error) {
+	if len(children) == 0 {
+		return nil, nil
+	}
+	type figures struct {
+		earned, last7Days, today, thisWeek, carried, adjusted, paidOut int64
+		lastPayoutAt                                                   sql.NullString
+	}
+	byChild := make(map[string]*figures, len(children))
+	ids := make([]any, len(children))
+	for i, c := range children {
+		byChild[c.Id] = &figures{}
+		ids[i] = c.Id
+	}
+	in := `child_id IN (?` + strings.Repeat(", ?", len(ids)-1) + `)`
 
-	// Includes anything carried forward when older occurrences were purged;
-	// the windowed figures below need no such adjustment, since they only
-	// ever look inside the retention window anyway.
-	totalEarned, err := s.totalEarnedCents(ctx, s.ro, child.Id)
+	// each calls scan for every row of a query. scan reads the child_id
+	// itself, since it decides which child's figures the rest belong to.
+	each := func(scan func(rows *sql.Rows) error, query string, args ...any) error {
+		rows, err := s.ro.QueryContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			if err := scan(rows); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
+	}
+	var id string
+
+	// Everything still in task_occurrences, and the last 7 days of it. That
+	// window is measured on completion timestamps, so it is the same rolling
+	// window in every time zone.
+	var earned, last7Days int64
+	if err := each(func(rows *sql.Rows) error {
+		if err := rows.Scan(&id, &earned, &last7Days); err != nil {
+			return err
+		}
+		byChild[id].earned, byChild[id].last7Days = earned, last7Days
+		return nil
+	}, `SELECT child_id, SUM(amount_cents), SUM(CASE WHEN completed_at >= ? THEN amount_cents ELSE 0 END)
+		FROM task_occurrences WHERE `+in+` AND completed_at IS NOT NULL GROUP BY child_id`,
+		append([]any{formatTime(nowUTC().AddDate(0, 0, -7))}, ids...)...,
+	); err != nil {
+		return nil, err
+	}
+
+	var today, thisWeek int64
+	if err := each(func(rows *sql.Rows) error {
+		if err := rows.Scan(&id, &today, &thisWeek); err != nil {
+			return err
+		}
+		byChild[id].today, byChild[id].thisWeek = today, thisWeek
+		return nil
+	}, `SELECT child_id, SUM(CASE WHEN due_date = ? THEN amount_cents ELSE 0 END), SUM(amount_cents)
+		FROM task_occurrences WHERE `+in+` AND completed_at IS NOT NULL AND due_date >= ? GROUP BY child_id`,
+		append(append([]any{scheduling.FormatDate(familyToday)}, ids...), scheduling.FormatDate(mondayOfWeek(familyToday)))...,
+	); err != nil {
+		return nil, err
+	}
+
+	// What was carried forward when older occurrences were purged. Only the
+	// total needs it: the windows above never reach that far back.
+	if err := each(func(rows *sql.Rows) error {
+		var carried int64
+		if err := rows.Scan(&id, &carried); err != nil {
+			return err
+		}
+		byChild[id].carried = carried
+		return nil
+	}, `SELECT child_id, carried_earned_cents FROM child_ledger WHERE `+in, ids...); err != nil {
+		return nil, err
+	}
+
+	if err := each(func(rows *sql.Rows) error {
+		var paidOut int64
+		var last sql.NullString
+		if err := rows.Scan(&id, &paidOut, &last); err != nil {
+			return err
+		}
+		byChild[id].paidOut, byChild[id].lastPayoutAt = paidOut, last
+		return nil
+	}, `SELECT child_id, SUM(amount_cents), MAX(created_at) FROM payouts WHERE `+in+` GROUP BY child_id`, ids...); err != nil {
+		return nil, err
+	}
+
+	if err := each(func(rows *sql.Rows) error {
+		var adjusted int64
+		if err := rows.Scan(&id, &adjusted); err != nil {
+			return err
+		}
+		byChild[id].adjusted = adjusted
+		return nil
+	}, `SELECT child_id, SUM(amount_cents) FROM adjustments WHERE `+in+` GROUP BY child_id`, ids...); err != nil {
+		return nil, err
+	}
+
+	goals := make(map[string]*v1.SavingsGoal)
+	if err := each(func(rows *sql.Rows) error {
+		var title string
+		var amount int64
+		if err := rows.Scan(&id, &title, &amount); err != nil {
+			return err
+		}
+		goals[id] = &v1.SavingsGoal{Title: title, Amount: money(amount)}
+		return nil
+	}, `SELECT child_id, title, amount_cents FROM savings_goals WHERE `+in, ids...); err != nil {
+		return nil, err
+	}
+
+	streaks, err := s.computeStreaks(ctx, children, familyToday)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.ro.QueryRowContext(ctx,
-		earnedClause+` AND completed_at >= ?`,
-		child.Id, sevenDaysAgo,
-	).Scan(&earnedLast7Days); err != nil {
-		return nil, err
-	}
-	if err := s.ro.QueryRowContext(ctx,
-		earnedClause+` AND due_date = ?`,
-		child.Id, today,
-	).Scan(&earnedToday); err != nil {
-		return nil, err
-	}
-	if err := s.ro.QueryRowContext(ctx,
-		earnedClause+` AND due_date >= ?`,
-		child.Id, startOfWeek,
-	).Scan(&earnedThisWeek); err != nil {
-		return nil, err
-	}
-	if err := s.ro.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(amount_cents), 0) FROM payouts WHERE child_id = ?`,
-		child.Id,
-	).Scan(&totalPaidOut); err != nil {
-		return nil, err
-	}
 
-	var lastPayoutAt sql.NullString
-	if err := s.ro.QueryRowContext(ctx,
-		`SELECT MAX(created_at) FROM payouts WHERE child_id = ?`,
-		child.Id,
-	).Scan(&lastPayoutAt); err != nil {
-		return nil, err
-	}
-
-	summary := &v1.ChildSummary{
-		Child:            child,
-		EarnedLast_7Days: money(earnedLast7Days.Int64),
-		EarnedToday:      money(earnedToday.Int64),
-		EarnedThisWeek:   money(earnedThisWeek.Int64),
-		TotalEarned:      money(totalEarned),
-		TotalPaidOut:     money(totalPaidOut.Int64),
-		Balance:          money(totalEarned - totalPaidOut.Int64),
-	}
-	if lastPayoutAt.Valid {
-		t, err := parseTime(lastPayoutAt.String)
-		if err != nil {
-			return nil, err
+	summaries := make([]*v1.ChildSummary, 0, len(children))
+	for _, child := range children {
+		f := byChild[child.Id]
+		totalEarned := f.earned + f.carried
+		summary := &v1.ChildSummary{
+			Child:            child,
+			EarnedLast_7Days: money(f.last7Days),
+			EarnedToday:      money(f.today),
+			EarnedThisWeek:   money(f.thisWeek),
+			TotalEarned:      money(totalEarned),
+			TotalPaidOut:     money(f.paidOut),
+			TotalAdjustments: money(f.adjusted),
+			Balance:          money(totalEarned + f.adjusted - f.paidOut),
+			Goal:             goals[child.Id],
+			Streak:           streaks[child.Id],
 		}
-		summary.LastPayoutAt = timestampPB(t)
+		if f.lastPayoutAt.Valid {
+			t, err := parseTime(f.lastPayoutAt.String)
+			if err != nil {
+				return nil, err
+			}
+			summary.LastPayoutAt = timestampPB(t)
+		}
+		summaries = append(summaries, summary)
 	}
-	return summary, nil
+	return summaries, nil
 }
 
 func (s *Server) getUser(ctx context.Context, userID string) (*v1.User, error) {
@@ -162,11 +261,15 @@ func (s *Server) GetChildSummary(ctx context.Context, req *connect.Request[v1.Ge
 	if err := s.requireSelfOrParent(ctx, child.FamilyId, childID); err != nil {
 		return nil, err
 	}
-	summary, err := s.computeSummary(ctx, child)
+	today, _, err := s.familyToday(ctx, s.ro, child.FamilyId)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(&v1.GetChildSummaryResponse{Summary: summary}), nil
+	summaries, err := s.computeSummaries(ctx, []*v1.User{child}, today)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(&v1.GetChildSummaryResponse{Summary: summaries[0]}), nil
 }
 
 func (s *Server) ListChildSummaries(ctx context.Context, req *connect.Request[v1.ListChildSummariesRequest]) (*connect.Response[v1.ListChildSummariesResponse], error) {
@@ -210,14 +313,25 @@ func (s *Server) ListChildSummaries(ctx context.Context, req *connect.Request[v1
 		}
 		children = append(children, u)
 	}
-
-	var summaries []*v1.ChildSummary
-	for _, c := range children {
-		summary, err := s.computeSummary(ctx, c)
-		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
-		}
-		summaries = append(summaries, summary)
+	if err := rows.Err(); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(&v1.ListChildSummariesResponse{Summaries: summaries}), nil
+
+	loc, tzSet, err := s.familyLocation(ctx, s.ro, familyID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	today, err := scheduling.ParseDate(scheduling.FormatDate(nowUTC().In(loc)))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	summaries, err := s.computeSummaries(ctx, children, today)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	timeZone := ""
+	if tzSet {
+		timeZone = loc.String()
+	}
+	return connect.NewResponse(&v1.ListChildSummariesResponse{Summaries: summaries, TimeZone: timeZone}), nil
 }

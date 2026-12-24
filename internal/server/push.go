@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"connectrpc.com/connect"
 	webpush "github.com/SherClockHolmes/webpush-go"
 
 	v1 "github.com/gunnaringe/chores/gen/chores/v1"
+	"github.com/gunnaringe/chores/web"
 )
 
 // pushSubscriber is the VAPID JWT "sub" claim. Push services don't verify
@@ -102,13 +105,14 @@ func (s *Server) SubscribeToPush(ctx context.Context, req *connect.Request[v1.Su
 	// family's device to their own notifications. The one exception is the
 	// same user re-registering with fresh keys, which is just a refresh.
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO push_subscriptions (id, user_id, family_id, endpoint, p256dh, auth, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO push_subscriptions (id, user_id, family_id, endpoint, p256dh, auth, created_at, lang)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, family_id = excluded.family_id,
-		   p256dh = excluded.p256dh, auth = excluded.auth
+		   p256dh = excluded.p256dh, auth = excluded.auth, lang = excluded.lang
 		 WHERE (push_subscriptions.p256dh = excluded.p256dh AND push_subscriptions.auth = excluded.auth)
 		    OR push_subscriptions.user_id = excluded.user_id`,
 		newID(), userID, user.FamilyId, sub.GetEndpoint(), sub.GetP256Dh(), sub.GetAuth(), formatTime(nowUTC()),
+		pushLang(req.Msg.GetLang()),
 	)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("save push subscription: %w", err))
@@ -162,51 +166,69 @@ func (s *Server) actingUserID(ctx context.Context, familyID string) string {
 // notifyTaskCompleted pushes a "task completed" notification to every other
 // device in the family that has subscribed, best-effort: a delivery failure
 // here never affects the CompleteTask response, since by the time this runs
-// the completion is already recorded. Intended to be called via `go`, so it
+// the completion is already recorded. Runs on s.background, so it
 // takes plain values rather than a request-scoped context (which would be
 // canceled the moment the handler returns).
 func (s *Server) notifyTaskCompleted(familyID, excludeUserID, childName, taskTitle string, amountCents int64) {
+	s.push(func(lang string) map[string]string {
+		return pushMessage(lang, childName, taskTitle, amountCents)
+	}, `family_id = ? AND user_id != ?`, familyID, excludeUserID)
+}
+
+// notifyTaskClaimed tells the parents that a tick waits for their approval,
+// and notifyTaskApproved tells the child it was given. A tick sent back is
+// silent, like a deduction. Both run on s.background.
+func (s *Server) notifyTaskClaimed(familyID, childName, taskTitle string, amountCents int64) {
+	s.push(func(lang string) map[string]string {
+		return claimedMessage(lang, childName, taskTitle, amountCents)
+	}, `user_id IN (SELECT id FROM users WHERE family_id = ? AND role = 'parent')`, familyID)
+}
+
+func (s *Server) notifyTaskApproved(childID, taskTitle string, amountCents int64) {
+	s.push(func(lang string) map[string]string {
+		return approvedMessage(lang, taskTitle, amountCents)
+	}, `user_id = ?`, childID)
+}
+
+// notifyBonus tells a child's own devices about a bonus. Deductions send
+// nothing: that is news for a parent to give in person. Runs on
+// s.background, like notifyTaskCompleted.
+func (s *Server) notifyBonus(childID, note string, amountCents int64) {
+	s.push(func(lang string) map[string]string {
+		return bonusMessage(lang, note, amountCents)
+	}, `user_id = ?`, childID)
+}
+
+// push sends every subscription matching where the message build returns for
+// its language.
+func (s *Server) push(build func(lang string) map[string]string, where string, args ...any) {
 	if s.vapidPublicKey == "" || s.vapidPrivateKey == "" {
 		return
 	}
 
-	rows, err := s.ro.Query(
-		`SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE family_id = ? AND user_id != ?`,
-		familyID, excludeUserID,
-	)
+	rows, err := s.ro.Query(`SELECT id, endpoint, p256dh, auth, lang FROM push_subscriptions WHERE `+where, args...)
 	if err != nil {
 		log.Printf("push: query subscriptions: %v", err)
 		return
 	}
-	type target struct{ id, endpoint, p256dh, auth string }
+	type target struct{ id, endpoint, p256dh, auth, lang string }
 	var targets []target
 	for rows.Next() {
 		var t target
-		if err := rows.Scan(&t.id, &t.endpoint, &t.p256dh, &t.auth); err != nil {
+		if err := rows.Scan(&t.id, &t.endpoint, &t.p256dh, &t.auth, &t.lang); err != nil {
 			log.Printf("push: scan subscription: %v", err)
 			continue
 		}
 		targets = append(targets, t)
 	}
 	rows.Close()
-	if len(targets) == 0 {
-		return
-	}
-
-	// No currency symbol here: which one (if any) to show is a per-device
-	// display preference set in the web UI's Settings (see formatMoney() in
-	// web/app/helpers.js), and this one push payload goes to every subscribed
-	// device in the family regardless of what each has chosen.
-	payload, err := json.Marshal(map[string]string{
-		"title": "Chores",
-		"body":  fmt.Sprintf("%s completed \"%s\" (%.2f)", childName, taskTitle, float64(amountCents)/100),
-	})
-	if err != nil {
-		log.Printf("push: build payload: %v", err)
-		return
-	}
 
 	for _, t := range targets {
+		payload, err := json.Marshal(build(t.lang))
+		if err != nil {
+			log.Printf("push: build payload: %v", err)
+			return
+		}
 		resp, err := webpush.SendNotification(payload, &webpush.Subscription{
 			Endpoint: t.endpoint,
 			Keys:     webpush.Keys{P256dh: t.p256dh, Auth: t.auth},
@@ -230,4 +252,97 @@ func (s *Server) notifyTaskCompleted(familyID, excludeUserID, childName, taskTit
 			}
 		}
 	}
+}
+
+// pushTexts is every notification's wording per UI language, the same
+// four web/i18n.js has. Each device is written to in the language it
+// subscribed with, since one family can have devices set to different ones.
+var pushTexts = map[string]struct {
+	body              string // child name, task title, amount
+	bonus             string // amount
+	claimed           string // child name, task title, amount
+	approved          string // task title, amount
+	decimal, thousand string
+}{
+	"en": {"%s completed \u201c%s\u201d (%s)", "You got a bonus of %s", "%s did \u201c%s\u201d (%s). Do you approve?", "\u201c%s\u201d was approved (%s)", ".", ","},
+	"nb": {"%s fullførte \u00ab%s\u00bb (%s)", "Du fikk en bonus på %s", "%s har gjort \u00ab%s\u00bb (%s). Godkjenner du?", "\u00ab%s\u00bb er godkjent (%s)", ",", "\u00a0"},
+	"nn": {"%s fullførte \u00ab%s\u00bb (%s)", "Du fekk ein bonus på %s", "%s har gjort \u00ab%s\u00bb (%s). Godkjenner du?", "\u00ab%s\u00bb er godkjend (%s)", ",", "\u00a0"},
+	"sv": {"%s slutförde \u201d%s\u201d (%s)", "Du fick en bonus på %s", "%s har gjort \u201d%s\u201d (%s). Godkänner du?", "\u201d%s\u201d är godkänd (%s)", ",", "\u00a0"},
+}
+
+// pushLang normalizes a subscription's language to one pushTexts knows,
+// with "" standing for English.
+func pushLang(lang string) string {
+	if _, ok := pushTexts[lang]; ok && lang != "en" {
+		return lang
+	}
+	return ""
+}
+
+// pushMessage builds one device's notification. No currency symbol: which
+// one (if any) to show is a per-device display preference that never
+// reaches the server (see formatMoney() in web/app/helpers.js).
+func pushMessage(lang, childName, taskTitle string, amountCents int64) map[string]string {
+	texts, ok := pushTexts[lang]
+	if !ok {
+		lang, texts = "en", pushTexts["en"]
+	}
+	return map[string]string{
+		"title": web.AppName(lang),
+		"body":  fmt.Sprintf(texts.body, childName, taskTitle, formatCents(amountCents, texts.decimal, texts.thousand)),
+	}
+}
+
+func claimedMessage(lang, childName, taskTitle string, amountCents int64) map[string]string {
+	texts, ok := pushTexts[lang]
+	if !ok {
+		lang, texts = "en", pushTexts["en"]
+	}
+	return map[string]string{
+		"title": web.AppName(lang),
+		"body":  fmt.Sprintf(texts.claimed, childName, taskTitle, formatCents(amountCents, texts.decimal, texts.thousand)),
+	}
+}
+
+func approvedMessage(lang, taskTitle string, amountCents int64) map[string]string {
+	texts, ok := pushTexts[lang]
+	if !ok {
+		lang, texts = "en", pushTexts["en"]
+	}
+	return map[string]string{
+		"title": web.AppName(lang),
+		"body":  fmt.Sprintf(texts.approved, taskTitle, formatCents(amountCents, texts.decimal, texts.thousand)),
+	}
+}
+
+// bonusMessage builds one device's "you got a bonus" notification, ending
+// with the parent's reason when there is one.
+func bonusMessage(lang, note string, amountCents int64) map[string]string {
+	texts, ok := pushTexts[lang]
+	if !ok {
+		lang, texts = "en", pushTexts["en"]
+	}
+	body := fmt.Sprintf(texts.bonus, formatCents(amountCents, texts.decimal, texts.thousand))
+	if note != "" {
+		body += ": " + note
+	}
+	return map[string]string{"title": web.AppName(lang), "body": body}
+}
+
+// formatCents renders cents with two decimals and grouped thousands, the
+// way the UI's money() does through toLocaleString.
+func formatCents(cents int64, decimal, thousand string) string {
+	sign := ""
+	if cents < 0 {
+		sign, cents = "-", -cents
+	}
+	whole := strconv.FormatInt(cents/100, 10)
+	var b strings.Builder
+	for i, r := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteString(thousand)
+		}
+		b.WriteRune(r)
+	}
+	return fmt.Sprintf("%s%s%s%02d", sign, b.String(), decimal, cents%100)
 }

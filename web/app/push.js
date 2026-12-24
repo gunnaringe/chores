@@ -61,12 +61,48 @@ export async function enablePushNotifications() {
     userVisibleOnly: true,
     applicationServerKey: urlBase64ToUint8Array(state.pushConfig.vapidPublicKey),
   });
+  await registerSubscription(sub);
+  cachedPushSubscription = sub;
+}
+
+// The language this device's subscription was last registered with, so a
+// language change (or a subscription from before notifications were
+// translated) is re-sent once rather than on every load.
+const PUSH_LANG_STORAGE = "chores.pushLang";
+
+async function registerSubscription(sub) {
   const subJson = sub.toJSON();
   await call("SubscribeToPush", {
     userId: state.userId,
     subscription: { endpoint: subJson.endpoint, p256dh: subJson.keys.p256dh, auth: subJson.keys.auth },
+    lang: getLang(),
   });
-  cachedPushSubscription = sub;
+  try {
+    localStorage.setItem(PUSH_LANG_STORAGE, getLang());
+  } catch {
+    // Storage blocked: it's re-sent next load instead, which is harmless.
+  }
+}
+
+// Notifications are written in the language the device subscribed with
+// (the server can't know a device's UI language otherwise). Called at boot
+// and when the language is changed; best effort, since a stale language is
+// a cosmetic problem and must never surface as an error.
+export async function syncPushLanguage() {
+  if (!pushSupported() || !state.userId || Notification.permission !== "granted") return;
+  let stored = null;
+  try {
+    stored = localStorage.getItem(PUSH_LANG_STORAGE);
+  } catch {
+    // Treat as never sent.
+  }
+  if (stored === getLang()) return;
+  try {
+    const sub = await getCurrentPushSubscription();
+    if (sub) await registerSubscription(sub);
+  } catch (e) {
+    console.warn("push language sync failed:", e);
+  }
 }
 
 export async function disablePushNotifications() {

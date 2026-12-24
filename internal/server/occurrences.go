@@ -38,7 +38,11 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 
 	endStr := req.Msg.GetEndDate()
 	if endStr == "" {
-		endStr = scheduling.FormatDate(nowUTC())
+		today, _, err := s.familyToday(ctx, s.ro, familyID)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		endStr = scheduling.FormatDate(today)
 	}
 	startStr := req.Msg.GetStartDate()
 	if startStr == "" {
@@ -56,13 +60,6 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid end_date: %w", err))
 	}
 
-	// Deleted tasks included: one still owns every occurrence it produced
-	// before it went, and its schedule is what reconstructs the ones nobody
-	// completed.
-	tasks, err := s.listTasksForOccurrences(ctx, familyID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
 	usersResp, err := s.ListUsers(ctx, connect.NewRequest(&v1.ListUsersRequest{FamilyId: familyID}))
 	if err != nil {
 		return nil, err
@@ -71,95 +68,13 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 	for _, u := range usersResp.Msg.GetUsers() {
 		childNames[u.GetId()] = u.GetName()
 	}
-	tasksByID := make(map[string]*v1.Task, len(tasks))
-	for _, t := range tasks {
-		tasksByID[t.GetId()] = t
-	}
-
-	stored, err := s.listStoredOccurrences(ctx, familyID, startStr, endStr)
+	occurrences, err := s.expandOccurrences(ctx, familyID, childFilter, childNames, start, end)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	now := nowUTC()
-	// Tracks which (task, child, date) keys the schedule loop below already
-	// produced, so the second pass over stored rows only adds what it missed.
-	seen := make(map[string]bool, len(stored))
-	var occurrences []*v1.TaskOccurrence
-	for _, t := range tasks {
-		// A paused task generates nothing, past dates included. Unchanged
-		// behaviour, and it's also why DeleteTask leaves `active` alone.
-		if !t.GetActive() {
-			continue
-		}
-		spec, err := specFromSchedule(t.GetSchedule(), now)
-		if err != nil {
-			continue
-		}
-		// A deleted task stops generating the day it was deleted. Before
-		// that date it behaves exactly as it did while it existed, which is
-		// what keeps its history — completed and merely due alike — intact.
-		expandEnd := end
-		if cutoff, ok := occurrenceCutoff(t); ok && cutoff.Before(expandEnd) {
-			expandEnd = cutoff
-		}
-		// And it doesn't generate anything from before it existed: a chore
-		// added today was not silently missed all last week. This is the
-		// same reasoning occurrenceFloorDate applies to the family as a
-		// whole, applied per task so that an explicit start_date can't
-		// reach back past a task's own creation. It's also what makes
-		// freezeOccurrences well-defined, since it has to cover exactly the
-		// range this loop would otherwise derive.
-		expandStart := start
-		if created, err := taskCreatedDate(t); err == nil && created.After(expandStart) {
-			expandStart = created
-		}
-		dates, err := spec.DatesBetween(expandStart, expandEnd)
-		if err != nil {
-			continue
-		}
-		for _, childID := range t.GetChildIds() {
-			if childFilter != "" && childID != childFilter {
-				continue
-			}
-			for _, d := range dates {
-				dateStr := scheduling.FormatDate(d)
-				key := occurrenceKey(t.GetId(), childID, dateStr)
-				seen[key] = true
-				if occ, ok := stored[key]; ok {
-					// A stored row wins on the amount — that was fixed when
-					// it was recorded and must not be restated. Its labels
-					// still come from the task, so a rename reaches every
-					// entry rather than leaving old ones behind.
-					labelOccurrence(occ, t, childNames[childID])
-					occurrences = append(occurrences, occ)
-					continue
-				}
-				occurrences = append(occurrences, occurrenceFromTask(t, childID, childNames[childID], dateStr))
-			}
-		}
-	}
-
-	// A stored occurrence the loop above didn't reach — its task has since
-	// been paused, or its schedule no longer covers that date — is still a
-	// real, paid completion and must still appear.
-	for key, occ := range stored {
-		if seen[key] {
-			continue
-		}
-		if occ.GetDueDate() < startStr || occ.GetDueDate() > endStr {
-			continue
-		}
-		if childFilter != "" && occ.GetChildId() != childFilter {
-			continue
-		}
-		// tasksByID covers deleted tasks too, so this resolves for anything
-		// still within the retention window. A miss can only mean the task
-		// was purged while its occurrences were not, which the purge does in
-		// one transaction to prevent — the row still renders, just unlabelled,
-		// rather than being dropped and quietly losing a completion.
-		labelOccurrence(occ, tasksByID[occ.GetTaskId()], childNames[occ.GetChildId()])
-		occurrences = append(occurrences, occ)
+	if req.Msg.GetAwaitingApproval() {
+		occurrences = slices.DeleteFunc(occurrences, func(o *v1.TaskOccurrence) bool { return o.GetClaimedAt() == nil })
 	}
 
 	if search := strings.TrimSpace(req.Msg.GetSearch()); search != "" {
@@ -208,6 +123,166 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 	return connect.NewResponse(&v1.ListTaskOccurrencesResponse{Occurrences: occurrences, HasMore: hasMore}), nil
 }
 
+// expandOccurrences is every occurrence due between start and end, stored
+// and derived alike, in no particular order. childFilter limits it to one
+// child; childNames only labels them. Callers have established membership.
+func (s *Server) expandOccurrences(ctx context.Context, familyID, childFilter string, childNames map[string]string, start, end time.Time) ([]*v1.TaskOccurrence, error) {
+	startStr, endStr := scheduling.FormatDate(start), scheduling.FormatDate(end)
+	// Deleted tasks included: one still owns every occurrence it produced
+	// before it went, and its schedule is what reconstructs the ones nobody
+	// completed.
+	tasks, err := s.listTasksForOccurrences(ctx, familyID)
+	if err != nil {
+		return nil, err
+	}
+	since, err := s.taskSinceByFamily(ctx, familyID)
+	if err != nil {
+		return nil, err
+	}
+	swaps, err := s.turnSwaps(ctx, s.ro, familyID)
+	if err != nil {
+		return nil, err
+	}
+	tasksByID := make(map[string]*v1.Task, len(tasks))
+	for _, t := range tasks {
+		tasksByID[t.GetId()] = t
+	}
+
+	stored, err := s.listStoredOccurrences(ctx, familyID, startStr, endStr)
+	if err != nil {
+		return nil, err
+	}
+
+	now := nowUTC()
+	// Tracks which (task, child, date) keys the schedule loop below already
+	// produced, so the second pass over stored rows only adds what it missed.
+	seen := make(map[string]bool, len(stored))
+	var occurrences []*v1.TaskOccurrence
+	// Whose turn a rotating task is, for deciding what's closed below.
+	turns := map[string]func(childID, date string) bool{}
+	for _, t := range tasks {
+		// A paused task generates nothing; its past was stored when it was
+		// paused. It's also why DeleteTask leaves `active` alone.
+		if !t.GetActive() {
+			continue
+		}
+		spec, err := specFromSchedule(t.GetSchedule(), now)
+		if err != nil {
+			continue
+		}
+		// A deleted task stops generating the day it was deleted. Before
+		// that date it behaves exactly as it did while it existed, which is
+		// what keeps its history — completed and merely due alike — intact.
+		mine, err := turnFunc(t, spec, end, swaps[t.GetId()])
+		if err != nil {
+			continue
+		}
+		turns[t.GetId()] = mine
+		expandEnd := end
+		if cutoff, ok := occurrenceCutoff(t); ok && cutoff.Before(expandEnd) {
+			expandEnd = cutoff
+		}
+		// And it doesn't generate anything from before it existed: a chore
+		// added today was not silently missed all last week. This is the
+		// same reasoning occurrenceFloorDate applies to the family as a
+		// whole, applied per task so that an explicit start_date can't
+		// reach back past a task's own creation. It's also what makes
+		// freezeOccurrences well-defined, since it has to cover exactly the
+		// range this loop would otherwise derive.
+		expandStart := start
+		if created, err := taskCreatedDate(t); err == nil && created.After(expandStart) {
+			expandStart = created
+		}
+		// Nor from before its schedule and assignments were what they are
+		// now: UpdateTask stored what those dates held.
+		if from, err := scheduling.ParseDate(since[t.GetId()].derivedFrom); err == nil && from.After(expandStart) {
+			expandStart = from
+		}
+		dates, err := spec.DatesBetween(expandStart, expandEnd)
+		if err != nil {
+			continue
+		}
+		for _, childID := range t.GetChildIds() {
+			if childFilter != "" && childID != childFilter {
+				continue
+			}
+			for _, d := range dates {
+				dateStr := scheduling.FormatDate(d)
+				if !mine(childID, dateStr) {
+					continue
+				}
+				key := occurrenceKey(t.GetId(), childID, dateStr)
+				seen[key] = true
+				if occ, ok := stored[key]; ok {
+					// A stored row wins on the amount — that was fixed when
+					// it was recorded and must not be restated. Its labels
+					// still come from the task, so a rename reaches every
+					// entry rather than leaving old ones behind.
+					labelOccurrence(occ, t, childNames[childID])
+					occurrences = append(occurrences, occ)
+					continue
+				}
+				occurrences = append(occurrences, occurrenceFromTask(t, childID, childNames[childID], dateStr))
+			}
+		}
+	}
+
+	// A stored occurrence the loop above didn't reach — its task has since
+	// been paused, or its schedule no longer covers that date — is still a
+	// real, paid completion and must still appear.
+	for key, occ := range stored {
+		if seen[key] {
+			continue
+		}
+		if occ.GetDueDate() < startStr || occ.GetDueDate() > endStr {
+			continue
+		}
+		if childFilter != "" && occ.GetChildId() != childFilter {
+			continue
+		}
+		// tasksByID covers deleted tasks too, so this resolves for anything
+		// still within the retention window. A miss can only mean the task
+		// was purged while its occurrences were not, which the purge does in
+		// one transaction to prevent — the row still renders, just unlabelled,
+		// rather than being dropped and quietly losing a completion.
+		labelOccurrence(occ, tasksByID[occ.GetTaskId()], childNames[occ.GetChildId()])
+		occurrences = append(occurrences, occ)
+	}
+
+	for _, o := range occurrences {
+		t := tasksByID[o.GetTaskId()]
+		// A claim can still be approved: the child did the work before the
+		// chore went away.
+		o.Closed = o.GetClaimedAt() == nil && (t == nil || t.GetDeletedAt() != nil || !containsString(t.GetChildIds(), o.GetChildId()) ||
+			// Ticked and unticked before the turn was given to someone else.
+			(t.GetRotationFrom() != "" && o.GetDueDate() >= t.GetRotationFrom() && turns[t.GetId()] != nil && !turns[t.GetId()](o.GetChildId(), o.GetDueDate())))
+	}
+
+	return occurrences, nil
+}
+
+// taskSince holds the dates parts of a task have been as they are now; see
+// the columns in schema.sql. ” sorts before every date.
+type taskSince struct{ derivedFrom, mandatoryFrom string }
+
+func (s *Server) taskSinceByFamily(ctx context.Context, familyID string) (map[string]taskSince, error) {
+	rows, err := s.ro.QueryContext(ctx, `SELECT id, derived_from, mandatory_from FROM tasks WHERE family_id = ?`, familyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := map[string]taskSince{}
+	for rows.Next() {
+		var id string
+		var t taskSince
+		if err := rows.Scan(&id, &t.derivedFrom, &t.mandatoryFrom); err != nil {
+			return nil, err
+		}
+		result[id] = t
+	}
+	return result, rows.Err()
+}
+
 // freezeOccurrences records, as rows, every occurrence this task has
 // already produced that nothing has been written about yet — each carrying
 // the task's values as they stand *now*, before the caller changes them.
@@ -219,7 +294,12 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 // restate what last month's missed chores were worth and when they were
 // due.
 //
-// Only dates strictly before today are frozen. Today and later still track
+// The caller then moves the task's derived_from to today, so the dates frozen
+// here are never derived again from what the task becomes: a chore handed to
+// another child was not theirs to miss last week, and one paused over a
+// holiday was not missed every day of it.
+//
+// Only dates strictly before today (the family's) are frozen. Today and later still track
 // the task, which is what you want: correcting a price this morning should
 // apply to this morning's chore, not just tomorrow's.
 //
@@ -227,8 +307,8 @@ func (s *Server) ListTaskOccurrences(ctx context.Context, req *connect.Request[v
 // none of the values an occurrence is derived from, so a deleted task's
 // past reconstructs correctly from the row that's still there — see
 // occurrenceCutoff.
-func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task, now time.Time) error {
-	spec, err := specFromSchedule(task.GetSchedule(), now)
+func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task, today time.Time) error {
+	spec, err := specFromSchedule(task.GetSchedule(), today)
 	if err != nil {
 		return nil // an unparseable schedule produced no occurrences to freeze
 	}
@@ -241,14 +321,19 @@ func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task
 	// carried in the ledger. This also keeps an edit to a long-lived task
 	// bounded: without it, repricing a three-year-old daily chore wrote a
 	// row per past day.
-	if cutoff, err := scheduling.ParseDate(retentionCutoff(now)); err == nil && cutoff.After(start) {
+	if cutoff, err := scheduling.ParseDate(retentionCutoff(today)); err == nil && cutoff.After(start) {
 		start = cutoff
 	}
-	end, err := scheduling.ParseDate(scheduling.FormatDate(now))
-	if err != nil {
+	// Nor anything before the last freeze. That one stored what those dates
+	// held, and today's schedule and children say nothing about them.
+	var derivedFrom string
+	if err := q.QueryRowContext(ctx, `SELECT derived_from FROM tasks WHERE id = ?`, task.GetId()).Scan(&derivedFrom); err != nil {
 		return err
 	}
-	end = end.AddDate(0, 0, -1) // strictly before today
+	if from, err := scheduling.ParseDate(derivedFrom); err == nil && from.After(start) {
+		start = from
+	}
+	end := today.AddDate(0, 0, -1) // strictly before today
 	if end.Before(start) {
 		return nil
 	}
@@ -258,6 +343,14 @@ func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task
 	dates, err := spec.DatesBetween(start, end)
 	if err != nil || len(dates) == 0 {
 		return nil
+	}
+	swaps, err := s.turnSwaps(ctx, q, task.GetFamilyId())
+	if err != nil {
+		return err
+	}
+	mine, err := turnFunc(task, spec, end, swaps[task.GetId()])
+	if err != nil {
+		return err
 	}
 	// Batched: a daily task a year old freezes a few hundred rows per
 	// assigned child, and this runs inside a transaction holding the only
@@ -291,6 +384,9 @@ func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task
 
 	for _, childID := range task.GetChildIds() {
 		for _, d := range dates {
+			if !mine(childID, scheduling.FormatDate(d)) {
+				continue
+			}
 			args = append(args,
 				newID(), task.GetId(), childID, task.GetFamilyId(), scheduling.FormatDate(d),
 				task.GetPrice().GetCents(),
@@ -309,18 +405,19 @@ func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task
 // already-due occurrence renders as, and therefore whether the task's past
 // has to be frozen before it is applied.
 //
-// Only the fields an occurrence is derived from count. Pausing or resuming
-// a task changes `active`, which affects whether it comes due from here on
-// but says nothing about what it was worth or called last month — so a
-// pause writes nothing. That distinction matters in practice: freezing is
-// one row per past due date per assigned child, so doing it on every edit
-// would turn pausing a long-running daily chore into a thousand-row write
-// for no gain.
+// Only the fields an occurrence is derived from count: freezing is one row
+// per past due date per assigned child, so a rename shouldn't cost it.
 func restatesHistory(existing *v1.Task, req *v1.UpdateTaskRequest) bool {
 	// Title, description and icon are absent on purpose: those resolve
 	// from the task at read time now, so changing them reaches existing
 	// occurrences by design and there is nothing to pin first.
 	if existing.GetPrice().GetCents() != req.GetPrice().GetCents() {
+		return true
+	}
+	// A paused task derives nothing, so pausing would hide what was missed
+	// before it, and resuming would bring that back along with every day of
+	// the pause itself.
+	if !req.GetActive() {
 		return true
 	}
 	if !proto.Equal(existing.GetSchedule(), req.GetSchedule()) {
@@ -370,6 +467,7 @@ func labelOccurrence(occ *v1.TaskOccurrence, task *v1.Task, childName string) {
 	occ.Description = task.GetDescription()
 	occ.Icon = task.GetIcon()
 	occ.Classification = task.GetClassification()
+	occ.NeedsApproval = task.GetNeedsApproval()
 }
 
 // occurrenceFromTask builds the occurrence for a date nothing has been
@@ -387,6 +485,7 @@ func occurrenceFromTask(t *v1.Task, childID, childName, dueDate string) *v1.Task
 		Description:    t.GetDescription(),
 		Icon:           t.GetIcon(),
 		Classification: t.GetClassification(),
+		NeedsApproval:  t.GetNeedsApproval(),
 		Amount:         money(t.GetPrice().GetCents()),
 	}
 }
@@ -455,7 +554,7 @@ func occurrenceKey(taskID, childID, dueDate string) string {
 	return taskID + "|" + childID + "|" + dueDate
 }
 
-const occurrenceColumns = `id, task_id, child_id, family_id, due_date, amount_cents, completed_at`
+const occurrenceColumns = `id, task_id, child_id, family_id, due_date, amount_cents, completed_at, claimed_at`
 
 // listStoredOccurrences loads every recorded occurrence in the family,
 // keyed the same way the schedule loop keys the ones it derives, so the two
@@ -500,12 +599,19 @@ type rowScanner interface {
 func scanOccurrence(row rowScanner) (*v1.TaskOccurrence, error) {
 	var occ v1.TaskOccurrence
 	var amountCents int64
-	var completedAt sql.NullString
+	var completedAt, claimedAt sql.NullString
 	if err := row.Scan(&occ.Id, &occ.TaskId, &occ.ChildId, &occ.FamilyId, &occ.DueDate,
-		&amountCents, &completedAt); err != nil {
+		&amountCents, &completedAt, &claimedAt); err != nil {
 		return nil, err
 	}
 	occ.Amount = money(amountCents)
+	if claimedAt.Valid {
+		t, err := parseTime(claimedAt.String)
+		if err != nil {
+			return nil, err
+		}
+		occ.ClaimedAt = timestampPB(t)
+	}
 	if completedAt.Valid && completedAt.String != "" {
 		t, err := parseTime(completedAt.String)
 		if err != nil {

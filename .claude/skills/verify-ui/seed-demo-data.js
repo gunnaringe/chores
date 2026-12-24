@@ -17,7 +17,11 @@
 //
 // Logs in as devauth's "Test Parent" identity. If that login has no family
 // yet, creates one; otherwise seeds into whatever family it already has.
-// Prints the created ids as JSON.
+// Prints the created ids as JSON. Writes the task's creation date straight
+// into the dev database (--db, default scripts/dev-up.sh's) so its history
+// is allowed; see backdate.js.
+
+const { backdateTasks, DEFAULT_DB } = require("./backdate");
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf("--" + name);
@@ -123,6 +127,9 @@ const COMPLETION_OFFSETS = [0, 1, 14, 15, 26]; // this month, last month, then t
   });
   const taskId = task.task.id;
   const dates = COMPLETION_OFFSETS.map((n) => monthsAgo(n));
+  // Old enough for the oldest completion, which the server otherwise
+  // refuses as being before the task existed.
+  backdateTasks([taskId], `${dates.slice().sort()[0]}T00:00:00Z`, arg("db", DEFAULT_DB));
   for (const childId of childIds) {
     for (const dueDate of dates) {
       await call("CompleteTask", { taskId, childId, dueDate });

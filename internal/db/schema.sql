@@ -14,7 +14,12 @@ CREATE TABLE IF NOT EXISTS families (
     -- in migrate(), not inline here — SQLite's ALTER TABLE ADD COLUMN can't
     -- add a UNIQUE column, so both the fresh-create and migrated-database
     -- paths need to go through the same index-based route anyway.
-    dashboard_key TEXT
+    dashboard_key TEXT,
+    -- IANA time zone name the family's days are counted in; '' = UTC.
+    -- Added by migrate() on older databases.
+    time_zone TEXT NOT NULL DEFAULT '',
+    -- Whether the children's streaks are counted and shown.
+    streaks_enabled INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -71,16 +76,39 @@ CREATE TABLE IF NOT EXISTS tasks (
     -- schedule stays available to reconstruct past occurrences that were
     -- never completed. A deleted task generates no occurrences from this
     -- date onward. See the Task.deleted_at proto comment.
-    deleted_at TEXT
+    deleted_at TEXT,
+    -- YYYY-MM-DD, '' = since it was created. The first date the task's
+    -- current schedule and assignments hold for. Dates before it exist only
+    -- as stored occurrences: see freezeOccurrences.
+    derived_from TEXT NOT NULL DEFAULT '',
+    -- YYYY-MM-DD, '' = always. The first date the chore was a must-do; one
+    -- missed before that doesn't break a streak.
+    mandatory_from TEXT NOT NULL DEFAULT '',
+    -- A tick by anyone but a parent sets claimed_at, not completed_at.
+    needs_approval INTEGER NOT NULL DEFAULT 0,
+    -- '' (every child), 'each_time' or 'weekly': see TaskRotation. Turns are
+    -- counted from rotation_from, starting with position 0.
+    rotation TEXT NOT NULL DEFAULT '',
+    rotation_from TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_family ON tasks(family_id);
 
 CREATE TABLE IF NOT EXISTS task_assignments (
     task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
     child_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- The order children take turns in.
+    position INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (task_id, child_id)
 );
 CREATE INDEX IF NOT EXISTS idx_task_assignments_child ON task_assignments(child_id);
+
+-- One day's turn at a rotating chore given to another child. See SwapTurn.
+CREATE TABLE IF NOT EXISTS turn_swaps (
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    due_date TEXT NOT NULL,
+    child_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (task_id, due_date)
+);
 
 -- One instance of a task, for one child, on one date. A row exists once
 -- something has been recorded about that instance; instances nothing has
@@ -112,6 +140,10 @@ CREATE TABLE IF NOT EXISTS task_occurrences (
     -- query MUST filter on this being non-NULL, or amounts for chores
     -- nobody did inflate the balance.
     completed_at TEXT,
+    -- When a child or the kiosk ticked off a chore that needs approval.
+    -- Cleared when a parent approves (completed_at is set) or declines.
+    -- Apart from completed_at so no earnings query can count one.
+    claimed_at TEXT,
     UNIQUE (task_id, child_id, due_date)
 );
 CREATE INDEX IF NOT EXISTS idx_occurrences_child ON task_occurrences(child_id);
@@ -181,6 +213,29 @@ CREATE INDEX IF NOT EXISTS idx_payouts_child ON payouts(child_id);
 -- paid-out half of every child's balance is answered from the index alone.
 CREATE INDEX IF NOT EXISTS idx_payouts_child_amount ON payouts(child_id, amount_cents);
 
+-- Bonuses (positive) and deductions (negative): money that moved a child's
+-- balance without being earned by a chore or paid out. The third term of a
+-- balance, next to earnings and payouts, and like payouts kept forever.
+CREATE TABLE IF NOT EXISTS adjustments (
+    id TEXT PRIMARY KEY,
+    child_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents != 0),
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_adjustments_child_amount ON adjustments(child_id, amount_cents);
+CREATE INDEX IF NOT EXISTS idx_adjustments_family ON adjustments(family_id, created_at);
+
+-- What a child is saving up for, one at a time. Compared with the balance to
+-- show progress, and never part of it.
+CREATE TABLE IF NOT EXISTS savings_goals (
+    child_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS invitations (
     id TEXT PRIMARY KEY,
     family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
@@ -212,7 +267,10 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     endpoint TEXT NOT NULL UNIQUE,
     p256dh TEXT NOT NULL,
     auth TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    -- UI language the device subscribed with; notifications to it are
+    -- written in it. '' = English. Added by migrate() on older databases.
+    lang TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_family ON push_subscriptions(family_id);
 

@@ -140,3 +140,22 @@ func TestSpec_ValidateRejectsBadInput(t *testing.T) {
 		}
 	}
 }
+
+// Every other week with two children: counting calendar weeks would give the
+// same child every time.
+func TestSpec_TurnsCountDueWeeks(t *testing.T) {
+	spec := Spec{Mode: ModeWeekly, DaysOfWeek: []int{1, 3}, IntervalWeeks: 2, StartDate: "2026-08-24"}
+	turns, err := spec.Turns(mustDate(t, "2026-08-24"), mustDate(t, "2026-09-30"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{"2026-08-24": 0, "2026-08-26": 0, "2026-09-07": 1, "2026-09-09": 1, "2026-09-21": 2, "2026-09-23": 2}
+	if len(turns) != len(want) {
+		t.Fatalf("turns = %v, want %v", turns, want)
+	}
+	for date, n := range want {
+		if turns[date] != n {
+			t.Errorf("%s: turn %d, want %d", date, turns[date], n)
+		}
+	}
+}

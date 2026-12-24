@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
@@ -118,4 +119,31 @@ func (s *Server) ListPayouts(ctx context.Context, req *connect.Request[v1.ListPa
 		payouts = append(payouts, &p)
 	}
 	return connect.NewResponse(&v1.ListPayoutsResponse{Payouts: payouts}), nil
+}
+
+// DeletePayout undoes a payout recorded by mistake (500 typed for 50, the
+// wrong child), which nothing else could: a payout was permanent, and the
+// only correction was leaving the child owed or owing the difference.
+// Deleting the row is the whole fix, since a balance is earnings minus
+// whatever payout rows exist, so the amount goes straight back on it.
+func (s *Server) DeletePayout(ctx context.Context, req *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error) {
+	payoutID := req.Msg.GetPayoutId()
+	if payoutID == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("payout_id is required"))
+	}
+	var familyID string
+	err := s.ro.QueryRowContext(ctx, `SELECT family_id FROM payouts WHERE id = ?`, payoutID).Scan(&familyID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("payout not found"))
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if err := s.requireParent(ctx, familyID); err != nil {
+		return nil, err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM payouts WHERE id = ? AND family_id = ?`, payoutID, familyID); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("delete payout: %w", err))
+	}
+	return connect.NewResponse(&v1.DeletePayoutResponse{}), nil
 }

@@ -55,6 +55,14 @@ export function formatAmount(m) {
   return formatMoney(m && m.cents);
 }
 
+// The same with its sign always shown, for a list where some entries add to
+// a balance and others take from it. The sign goes outside the currency
+// symbol: "−kr 20,00", not "kr −20,00".
+export function formatSignedAmount(m) {
+  const cents = Number((m && m.cents) || 0);
+  return `${cents < 0 ? "−" : "+"}${formatMoney(Math.abs(cents))}`;
+}
+
 // Appends "(symbol)" to a field label when a currency is set — used on the
 // two inputs where someone types an amount (task price, payout amount) so
 // they read consistently with however amounts are displayed elsewhere.
@@ -89,6 +97,10 @@ const THEMES = [
   "mission-base",
   "block-world",
   "cozy-home",
+  "christmas",
+  "easter",
+  "may-17",
+  "halloween",
 ];
 
 export function getTheme() {
@@ -103,24 +115,68 @@ export function setTheme(theme) {
   applyTheme();
 }
 
+// Whether the holiday themes switch on by themselves. Off by default. In
+// season one replaces the chosen theme, which comes back afterwards.
+export const getSeasonalThemes = () => !!localStorage.getItem("chores.seasonalThemes");
+export function setSeasonalThemes(on) {
+  if (on) localStorage.setItem("chores.seasonalThemes", "1");
+  else localStorage.removeItem("chores.seasonalThemes");
+  applyTheme();
+}
+// The holiday theme showing right now because of that, or "".
+export const currentSeason = () => (getSeasonalThemes() ? seasonalTheme(new Date()) : "");
+
 // Sets data-theme (or clears it, for "follow the OS") and syncs the browser
 // chrome color to match. Reads --bg back off the CSSOM rather than
 // hardcoding per-theme hex values here, so app.css stays the only place a
 // theme's palette is actually defined.
 export function applyTheme() {
-  const theme = getTheme();
+  const theme = currentSeason() || getTheme();
   if (theme) document.documentElement.setAttribute("data-theme", theme);
   else document.documentElement.removeAttribute("data-theme");
   const meta = document.getElementById("theme-color-meta");
   if (meta) meta.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
 }
 
-export const todayStr = () => {
-  const d = new Date();
+// The family's IANA time zone, or "" to use the device's own. "Today" is
+// the family's day, not the device's: the server refuses to tick a chore
+// off for a date past the family's today, so a parent travelling a few
+// zones east must still see (and tick) the day it is at home. Set by
+// loadFamilyData()/loadDashboardData() from ListChildSummaries.
+let familyTimeZone = "";
+export function setFamilyTimeZone(tz) {
+  familyTimeZone = tz || "";
+}
+
+// The device's IANA time zone, "" if the browser won't say.
+export function deviceTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    return "";
+  }
+}
+
+export const todayStr = () => dateStrOf(new Date());
+
+// The family's calendar day a moment falls on.
+export function dateStrOf(d) {
+  if (familyTimeZone) {
+    try {
+      const parts = Object.fromEntries(
+        new Intl.DateTimeFormat("en-US", { timeZone: familyTimeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+          .formatToParts(d)
+          .map((p) => [p.type, p.value])
+      );
+      return `${parts.year}-${parts.month}-${parts.day}`;
+    } catch {
+      // A zone this browser doesn't know: fall back to the device's date.
+    }
+  }
   const tz = d.getTimezoneOffset();
   const local = new Date(d.getTime() - tz * 60000);
   return local.toISOString().slice(0, 10);
-};
+}
 
 // One day before a "YYYY-MM-DD" string, computed from its Y/M/D components
 // (not by parsing it as a Date, which would be UTC-midnight and risk an
@@ -133,10 +189,18 @@ export function dayBeforeStr(dateStr) {
   return local.toISOString().slice(0, 10);
 }
 
+// The date n days after a "YYYY-MM-DD" one, or before it when n is negative.
+export function shiftDateStr(dateStr, n) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
 // Monday of the current calendar week, matching the Monday-first week the
 // UI shows elsewhere (as opposed to a rolling 7-day window).
 export function mondayOfWeekStr() {
-  const d = new Date();
+  // From todayStr()'s components, so the week follows the family's day too.
+  const [y, m, day] = todayStr().split("-").map(Number);
+  const d = new Date(y, m - 1, day);
   const daysSinceMonday = (d.getDay() + 6) % 7; // Mon=0..Sun=6
   d.setDate(d.getDate() - daysSinceMonday);
   const tz = d.getTimezoneOffset();

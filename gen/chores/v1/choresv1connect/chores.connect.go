@@ -74,6 +74,8 @@ const (
 	// ChoresServiceUpdateTaskProcedure is the fully-qualified name of the ChoresService's UpdateTask
 	// RPC.
 	ChoresServiceUpdateTaskProcedure = "/chores.v1.ChoresService/UpdateTask"
+	// ChoresServiceSwapTurnProcedure is the fully-qualified name of the ChoresService's SwapTurn RPC.
+	ChoresServiceSwapTurnProcedure = "/chores.v1.ChoresService/SwapTurn"
 	// ChoresServiceDeleteTaskProcedure is the fully-qualified name of the ChoresService's DeleteTask
 	// RPC.
 	ChoresServiceDeleteTaskProcedure = "/chores.v1.ChoresService/DeleteTask"
@@ -103,6 +105,24 @@ const (
 	// ChoresServiceListPayoutsProcedure is the fully-qualified name of the ChoresService's ListPayouts
 	// RPC.
 	ChoresServiceListPayoutsProcedure = "/chores.v1.ChoresService/ListPayouts"
+	// ChoresServiceDeletePayoutProcedure is the fully-qualified name of the ChoresService's
+	// DeletePayout RPC.
+	ChoresServiceDeletePayoutProcedure = "/chores.v1.ChoresService/DeletePayout"
+	// ChoresServiceCreateAdjustmentProcedure is the fully-qualified name of the ChoresService's
+	// CreateAdjustment RPC.
+	ChoresServiceCreateAdjustmentProcedure = "/chores.v1.ChoresService/CreateAdjustment"
+	// ChoresServiceListAdjustmentsProcedure is the fully-qualified name of the ChoresService's
+	// ListAdjustments RPC.
+	ChoresServiceListAdjustmentsProcedure = "/chores.v1.ChoresService/ListAdjustments"
+	// ChoresServiceDeleteAdjustmentProcedure is the fully-qualified name of the ChoresService's
+	// DeleteAdjustment RPC.
+	ChoresServiceDeleteAdjustmentProcedure = "/chores.v1.ChoresService/DeleteAdjustment"
+	// ChoresServiceSetSavingsGoalProcedure is the fully-qualified name of the ChoresService's
+	// SetSavingsGoal RPC.
+	ChoresServiceSetSavingsGoalProcedure = "/chores.v1.ChoresService/SetSavingsGoal"
+	// ChoresServiceDeleteSavingsGoalProcedure is the fully-qualified name of the ChoresService's
+	// DeleteSavingsGoal RPC.
+	ChoresServiceDeleteSavingsGoalProcedure = "/chores.v1.ChoresService/DeleteSavingsGoal"
 	// ChoresServiceGetMyMembershipProcedure is the fully-qualified name of the ChoresService's
 	// GetMyMembership RPC.
 	ChoresServiceGetMyMembershipProcedure = "/chores.v1.ChoresService/GetMyMembership"
@@ -154,6 +174,7 @@ type ChoresServiceClient interface {
 	RemoveChild(context.Context, *connect.Request[v1.RemoveChildRequest]) (*connect.Response[v1.RemoveChildResponse], error)
 	CreateTask(context.Context, *connect.Request[v1.CreateTaskRequest]) (*connect.Response[v1.CreateTaskResponse], error)
 	UpdateTask(context.Context, *connect.Request[v1.UpdateTaskRequest]) (*connect.Response[v1.UpdateTaskResponse], error)
+	SwapTurn(context.Context, *connect.Request[v1.SwapTurnRequest]) (*connect.Response[v1.SwapTurnResponse], error)
 	DeleteTask(context.Context, *connect.Request[v1.DeleteTaskRequest]) (*connect.Response[v1.DeleteTaskResponse], error)
 	ListTasks(context.Context, *connect.Request[v1.ListTasksRequest]) (*connect.Response[v1.ListTasksResponse], error)
 	ListTaskOccurrences(context.Context, *connect.Request[v1.ListTaskOccurrencesRequest]) (*connect.Response[v1.ListTaskOccurrencesResponse], error)
@@ -164,6 +185,12 @@ type ChoresServiceClient interface {
 	ListMonthlyEarnings(context.Context, *connect.Request[v1.ListMonthlyEarningsRequest]) (*connect.Response[v1.ListMonthlyEarningsResponse], error)
 	CreatePayout(context.Context, *connect.Request[v1.CreatePayoutRequest]) (*connect.Response[v1.CreatePayoutResponse], error)
 	ListPayouts(context.Context, *connect.Request[v1.ListPayoutsRequest]) (*connect.Response[v1.ListPayoutsResponse], error)
+	DeletePayout(context.Context, *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error)
+	CreateAdjustment(context.Context, *connect.Request[v1.CreateAdjustmentRequest]) (*connect.Response[v1.CreateAdjustmentResponse], error)
+	ListAdjustments(context.Context, *connect.Request[v1.ListAdjustmentsRequest]) (*connect.Response[v1.ListAdjustmentsResponse], error)
+	DeleteAdjustment(context.Context, *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error)
+	SetSavingsGoal(context.Context, *connect.Request[v1.SetSavingsGoalRequest]) (*connect.Response[v1.SetSavingsGoalResponse], error)
+	DeleteSavingsGoal(context.Context, *connect.Request[v1.DeleteSavingsGoalRequest]) (*connect.Response[v1.DeleteSavingsGoalResponse], error)
 	GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error)
 	CreateInvitation(context.Context, *connect.Request[v1.CreateInvitationRequest]) (*connect.Response[v1.CreateInvitationResponse], error)
 	ListInvitations(context.Context, *connect.Request[v1.ListInvitationsRequest]) (*connect.Response[v1.ListInvitationsResponse], error)
@@ -272,6 +299,12 @@ func NewChoresServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(choresServiceMethods.ByName("UpdateTask")),
 			connect.WithClientOptions(opts...),
 		),
+		swapTurn: connect.NewClient[v1.SwapTurnRequest, v1.SwapTurnResponse](
+			httpClient,
+			baseURL+ChoresServiceSwapTurnProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("SwapTurn")),
+			connect.WithClientOptions(opts...),
+		),
 		deleteTask: connect.NewClient[v1.DeleteTaskRequest, v1.DeleteTaskResponse](
 			httpClient,
 			baseURL+ChoresServiceDeleteTaskProcedure,
@@ -330,6 +363,42 @@ func NewChoresServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+ChoresServiceListPayoutsProcedure,
 			connect.WithSchema(choresServiceMethods.ByName("ListPayouts")),
+			connect.WithClientOptions(opts...),
+		),
+		deletePayout: connect.NewClient[v1.DeletePayoutRequest, v1.DeletePayoutResponse](
+			httpClient,
+			baseURL+ChoresServiceDeletePayoutProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("DeletePayout")),
+			connect.WithClientOptions(opts...),
+		),
+		createAdjustment: connect.NewClient[v1.CreateAdjustmentRequest, v1.CreateAdjustmentResponse](
+			httpClient,
+			baseURL+ChoresServiceCreateAdjustmentProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("CreateAdjustment")),
+			connect.WithClientOptions(opts...),
+		),
+		listAdjustments: connect.NewClient[v1.ListAdjustmentsRequest, v1.ListAdjustmentsResponse](
+			httpClient,
+			baseURL+ChoresServiceListAdjustmentsProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("ListAdjustments")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteAdjustment: connect.NewClient[v1.DeleteAdjustmentRequest, v1.DeleteAdjustmentResponse](
+			httpClient,
+			baseURL+ChoresServiceDeleteAdjustmentProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("DeleteAdjustment")),
+			connect.WithClientOptions(opts...),
+		),
+		setSavingsGoal: connect.NewClient[v1.SetSavingsGoalRequest, v1.SetSavingsGoalResponse](
+			httpClient,
+			baseURL+ChoresServiceSetSavingsGoalProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("SetSavingsGoal")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteSavingsGoal: connect.NewClient[v1.DeleteSavingsGoalRequest, v1.DeleteSavingsGoalResponse](
+			httpClient,
+			baseURL+ChoresServiceDeleteSavingsGoalProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("DeleteSavingsGoal")),
 			connect.WithClientOptions(opts...),
 		),
 		getMyMembership: connect.NewClient[v1.GetMyMembershipRequest, v1.GetMyMembershipResponse](
@@ -417,6 +486,7 @@ type choresServiceClient struct {
 	removeChild               *connect.Client[v1.RemoveChildRequest, v1.RemoveChildResponse]
 	createTask                *connect.Client[v1.CreateTaskRequest, v1.CreateTaskResponse]
 	updateTask                *connect.Client[v1.UpdateTaskRequest, v1.UpdateTaskResponse]
+	swapTurn                  *connect.Client[v1.SwapTurnRequest, v1.SwapTurnResponse]
 	deleteTask                *connect.Client[v1.DeleteTaskRequest, v1.DeleteTaskResponse]
 	listTasks                 *connect.Client[v1.ListTasksRequest, v1.ListTasksResponse]
 	listTaskOccurrences       *connect.Client[v1.ListTaskOccurrencesRequest, v1.ListTaskOccurrencesResponse]
@@ -427,6 +497,12 @@ type choresServiceClient struct {
 	listMonthlyEarnings       *connect.Client[v1.ListMonthlyEarningsRequest, v1.ListMonthlyEarningsResponse]
 	createPayout              *connect.Client[v1.CreatePayoutRequest, v1.CreatePayoutResponse]
 	listPayouts               *connect.Client[v1.ListPayoutsRequest, v1.ListPayoutsResponse]
+	deletePayout              *connect.Client[v1.DeletePayoutRequest, v1.DeletePayoutResponse]
+	createAdjustment          *connect.Client[v1.CreateAdjustmentRequest, v1.CreateAdjustmentResponse]
+	listAdjustments           *connect.Client[v1.ListAdjustmentsRequest, v1.ListAdjustmentsResponse]
+	deleteAdjustment          *connect.Client[v1.DeleteAdjustmentRequest, v1.DeleteAdjustmentResponse]
+	setSavingsGoal            *connect.Client[v1.SetSavingsGoalRequest, v1.SetSavingsGoalResponse]
+	deleteSavingsGoal         *connect.Client[v1.DeleteSavingsGoalRequest, v1.DeleteSavingsGoalResponse]
 	getMyMembership           *connect.Client[v1.GetMyMembershipRequest, v1.GetMyMembershipResponse]
 	createInvitation          *connect.Client[v1.CreateInvitationRequest, v1.CreateInvitationResponse]
 	listInvitations           *connect.Client[v1.ListInvitationsRequest, v1.ListInvitationsResponse]
@@ -510,6 +586,11 @@ func (c *choresServiceClient) UpdateTask(ctx context.Context, req *connect.Reque
 	return c.updateTask.CallUnary(ctx, req)
 }
 
+// SwapTurn calls chores.v1.ChoresService.SwapTurn.
+func (c *choresServiceClient) SwapTurn(ctx context.Context, req *connect.Request[v1.SwapTurnRequest]) (*connect.Response[v1.SwapTurnResponse], error) {
+	return c.swapTurn.CallUnary(ctx, req)
+}
+
 // DeleteTask calls chores.v1.ChoresService.DeleteTask.
 func (c *choresServiceClient) DeleteTask(ctx context.Context, req *connect.Request[v1.DeleteTaskRequest]) (*connect.Response[v1.DeleteTaskResponse], error) {
 	return c.deleteTask.CallUnary(ctx, req)
@@ -558,6 +639,36 @@ func (c *choresServiceClient) CreatePayout(ctx context.Context, req *connect.Req
 // ListPayouts calls chores.v1.ChoresService.ListPayouts.
 func (c *choresServiceClient) ListPayouts(ctx context.Context, req *connect.Request[v1.ListPayoutsRequest]) (*connect.Response[v1.ListPayoutsResponse], error) {
 	return c.listPayouts.CallUnary(ctx, req)
+}
+
+// DeletePayout calls chores.v1.ChoresService.DeletePayout.
+func (c *choresServiceClient) DeletePayout(ctx context.Context, req *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error) {
+	return c.deletePayout.CallUnary(ctx, req)
+}
+
+// CreateAdjustment calls chores.v1.ChoresService.CreateAdjustment.
+func (c *choresServiceClient) CreateAdjustment(ctx context.Context, req *connect.Request[v1.CreateAdjustmentRequest]) (*connect.Response[v1.CreateAdjustmentResponse], error) {
+	return c.createAdjustment.CallUnary(ctx, req)
+}
+
+// ListAdjustments calls chores.v1.ChoresService.ListAdjustments.
+func (c *choresServiceClient) ListAdjustments(ctx context.Context, req *connect.Request[v1.ListAdjustmentsRequest]) (*connect.Response[v1.ListAdjustmentsResponse], error) {
+	return c.listAdjustments.CallUnary(ctx, req)
+}
+
+// DeleteAdjustment calls chores.v1.ChoresService.DeleteAdjustment.
+func (c *choresServiceClient) DeleteAdjustment(ctx context.Context, req *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error) {
+	return c.deleteAdjustment.CallUnary(ctx, req)
+}
+
+// SetSavingsGoal calls chores.v1.ChoresService.SetSavingsGoal.
+func (c *choresServiceClient) SetSavingsGoal(ctx context.Context, req *connect.Request[v1.SetSavingsGoalRequest]) (*connect.Response[v1.SetSavingsGoalResponse], error) {
+	return c.setSavingsGoal.CallUnary(ctx, req)
+}
+
+// DeleteSavingsGoal calls chores.v1.ChoresService.DeleteSavingsGoal.
+func (c *choresServiceClient) DeleteSavingsGoal(ctx context.Context, req *connect.Request[v1.DeleteSavingsGoalRequest]) (*connect.Response[v1.DeleteSavingsGoalResponse], error) {
+	return c.deleteSavingsGoal.CallUnary(ctx, req)
 }
 
 // GetMyMembership calls chores.v1.ChoresService.GetMyMembership.
@@ -631,6 +742,7 @@ type ChoresServiceHandler interface {
 	RemoveChild(context.Context, *connect.Request[v1.RemoveChildRequest]) (*connect.Response[v1.RemoveChildResponse], error)
 	CreateTask(context.Context, *connect.Request[v1.CreateTaskRequest]) (*connect.Response[v1.CreateTaskResponse], error)
 	UpdateTask(context.Context, *connect.Request[v1.UpdateTaskRequest]) (*connect.Response[v1.UpdateTaskResponse], error)
+	SwapTurn(context.Context, *connect.Request[v1.SwapTurnRequest]) (*connect.Response[v1.SwapTurnResponse], error)
 	DeleteTask(context.Context, *connect.Request[v1.DeleteTaskRequest]) (*connect.Response[v1.DeleteTaskResponse], error)
 	ListTasks(context.Context, *connect.Request[v1.ListTasksRequest]) (*connect.Response[v1.ListTasksResponse], error)
 	ListTaskOccurrences(context.Context, *connect.Request[v1.ListTaskOccurrencesRequest]) (*connect.Response[v1.ListTaskOccurrencesResponse], error)
@@ -641,6 +753,12 @@ type ChoresServiceHandler interface {
 	ListMonthlyEarnings(context.Context, *connect.Request[v1.ListMonthlyEarningsRequest]) (*connect.Response[v1.ListMonthlyEarningsResponse], error)
 	CreatePayout(context.Context, *connect.Request[v1.CreatePayoutRequest]) (*connect.Response[v1.CreatePayoutResponse], error)
 	ListPayouts(context.Context, *connect.Request[v1.ListPayoutsRequest]) (*connect.Response[v1.ListPayoutsResponse], error)
+	DeletePayout(context.Context, *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error)
+	CreateAdjustment(context.Context, *connect.Request[v1.CreateAdjustmentRequest]) (*connect.Response[v1.CreateAdjustmentResponse], error)
+	ListAdjustments(context.Context, *connect.Request[v1.ListAdjustmentsRequest]) (*connect.Response[v1.ListAdjustmentsResponse], error)
+	DeleteAdjustment(context.Context, *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error)
+	SetSavingsGoal(context.Context, *connect.Request[v1.SetSavingsGoalRequest]) (*connect.Response[v1.SetSavingsGoalResponse], error)
+	DeleteSavingsGoal(context.Context, *connect.Request[v1.DeleteSavingsGoalRequest]) (*connect.Response[v1.DeleteSavingsGoalResponse], error)
 	GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error)
 	CreateInvitation(context.Context, *connect.Request[v1.CreateInvitationRequest]) (*connect.Response[v1.CreateInvitationResponse], error)
 	ListInvitations(context.Context, *connect.Request[v1.ListInvitationsRequest]) (*connect.Response[v1.ListInvitationsResponse], error)
@@ -745,6 +863,12 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(choresServiceMethods.ByName("UpdateTask")),
 		connect.WithHandlerOptions(opts...),
 	)
+	choresServiceSwapTurnHandler := connect.NewUnaryHandler(
+		ChoresServiceSwapTurnProcedure,
+		svc.SwapTurn,
+		connect.WithSchema(choresServiceMethods.ByName("SwapTurn")),
+		connect.WithHandlerOptions(opts...),
+	)
 	choresServiceDeleteTaskHandler := connect.NewUnaryHandler(
 		ChoresServiceDeleteTaskProcedure,
 		svc.DeleteTask,
@@ -803,6 +927,42 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 		ChoresServiceListPayoutsProcedure,
 		svc.ListPayouts,
 		connect.WithSchema(choresServiceMethods.ByName("ListPayouts")),
+		connect.WithHandlerOptions(opts...),
+	)
+	choresServiceDeletePayoutHandler := connect.NewUnaryHandler(
+		ChoresServiceDeletePayoutProcedure,
+		svc.DeletePayout,
+		connect.WithSchema(choresServiceMethods.ByName("DeletePayout")),
+		connect.WithHandlerOptions(opts...),
+	)
+	choresServiceCreateAdjustmentHandler := connect.NewUnaryHandler(
+		ChoresServiceCreateAdjustmentProcedure,
+		svc.CreateAdjustment,
+		connect.WithSchema(choresServiceMethods.ByName("CreateAdjustment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	choresServiceListAdjustmentsHandler := connect.NewUnaryHandler(
+		ChoresServiceListAdjustmentsProcedure,
+		svc.ListAdjustments,
+		connect.WithSchema(choresServiceMethods.ByName("ListAdjustments")),
+		connect.WithHandlerOptions(opts...),
+	)
+	choresServiceDeleteAdjustmentHandler := connect.NewUnaryHandler(
+		ChoresServiceDeleteAdjustmentProcedure,
+		svc.DeleteAdjustment,
+		connect.WithSchema(choresServiceMethods.ByName("DeleteAdjustment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	choresServiceSetSavingsGoalHandler := connect.NewUnaryHandler(
+		ChoresServiceSetSavingsGoalProcedure,
+		svc.SetSavingsGoal,
+		connect.WithSchema(choresServiceMethods.ByName("SetSavingsGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	choresServiceDeleteSavingsGoalHandler := connect.NewUnaryHandler(
+		ChoresServiceDeleteSavingsGoalProcedure,
+		svc.DeleteSavingsGoal,
+		connect.WithSchema(choresServiceMethods.ByName("DeleteSavingsGoal")),
 		connect.WithHandlerOptions(opts...),
 	)
 	choresServiceGetMyMembershipHandler := connect.NewUnaryHandler(
@@ -901,6 +1061,8 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 			choresServiceCreateTaskHandler.ServeHTTP(w, r)
 		case ChoresServiceUpdateTaskProcedure:
 			choresServiceUpdateTaskHandler.ServeHTTP(w, r)
+		case ChoresServiceSwapTurnProcedure:
+			choresServiceSwapTurnHandler.ServeHTTP(w, r)
 		case ChoresServiceDeleteTaskProcedure:
 			choresServiceDeleteTaskHandler.ServeHTTP(w, r)
 		case ChoresServiceListTasksProcedure:
@@ -921,6 +1083,18 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 			choresServiceCreatePayoutHandler.ServeHTTP(w, r)
 		case ChoresServiceListPayoutsProcedure:
 			choresServiceListPayoutsHandler.ServeHTTP(w, r)
+		case ChoresServiceDeletePayoutProcedure:
+			choresServiceDeletePayoutHandler.ServeHTTP(w, r)
+		case ChoresServiceCreateAdjustmentProcedure:
+			choresServiceCreateAdjustmentHandler.ServeHTTP(w, r)
+		case ChoresServiceListAdjustmentsProcedure:
+			choresServiceListAdjustmentsHandler.ServeHTTP(w, r)
+		case ChoresServiceDeleteAdjustmentProcedure:
+			choresServiceDeleteAdjustmentHandler.ServeHTTP(w, r)
+		case ChoresServiceSetSavingsGoalProcedure:
+			choresServiceSetSavingsGoalHandler.ServeHTTP(w, r)
+		case ChoresServiceDeleteSavingsGoalProcedure:
+			choresServiceDeleteSavingsGoalHandler.ServeHTTP(w, r)
 		case ChoresServiceGetMyMembershipProcedure:
 			choresServiceGetMyMembershipHandler.ServeHTTP(w, r)
 		case ChoresServiceCreateInvitationProcedure:
@@ -1008,6 +1182,10 @@ func (UnimplementedChoresServiceHandler) UpdateTask(context.Context, *connect.Re
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.UpdateTask is not implemented"))
 }
 
+func (UnimplementedChoresServiceHandler) SwapTurn(context.Context, *connect.Request[v1.SwapTurnRequest]) (*connect.Response[v1.SwapTurnResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.SwapTurn is not implemented"))
+}
+
 func (UnimplementedChoresServiceHandler) DeleteTask(context.Context, *connect.Request[v1.DeleteTaskRequest]) (*connect.Response[v1.DeleteTaskResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.DeleteTask is not implemented"))
 }
@@ -1046,6 +1224,30 @@ func (UnimplementedChoresServiceHandler) CreatePayout(context.Context, *connect.
 
 func (UnimplementedChoresServiceHandler) ListPayouts(context.Context, *connect.Request[v1.ListPayoutsRequest]) (*connect.Response[v1.ListPayoutsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.ListPayouts is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) DeletePayout(context.Context, *connect.Request[v1.DeletePayoutRequest]) (*connect.Response[v1.DeletePayoutResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.DeletePayout is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) CreateAdjustment(context.Context, *connect.Request[v1.CreateAdjustmentRequest]) (*connect.Response[v1.CreateAdjustmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.CreateAdjustment is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) ListAdjustments(context.Context, *connect.Request[v1.ListAdjustmentsRequest]) (*connect.Response[v1.ListAdjustmentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.ListAdjustments is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) DeleteAdjustment(context.Context, *connect.Request[v1.DeleteAdjustmentRequest]) (*connect.Response[v1.DeleteAdjustmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.DeleteAdjustment is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) SetSavingsGoal(context.Context, *connect.Request[v1.SetSavingsGoalRequest]) (*connect.Response[v1.SetSavingsGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.SetSavingsGoal is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) DeleteSavingsGoal(context.Context, *connect.Request[v1.DeleteSavingsGoalRequest]) (*connect.Response[v1.DeleteSavingsGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.DeleteSavingsGoal is not implemented"))
 }
 
 func (UnimplementedChoresServiceHandler) GetMyMembership(context.Context, *connect.Request[v1.GetMyMembershipRequest]) (*connect.Response[v1.GetMyMembershipResponse], error) {

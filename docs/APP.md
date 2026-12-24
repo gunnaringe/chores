@@ -28,10 +28,17 @@ self-hosting it removed the one place visitors' IP addresses went to Google.
 - [Features](#features)
   - [Tasks](#tasks)
   - [Occurrence history and retention](#occurrence-history-and-retention)
+  - [Weekly summary](#weekly-summary)
   - [Repeat rules](#repeat-rules)
   - [The parent view](#the-parent-view)
   - [The child view](#the-child-view)
-  - [Balance and payouts](#balance-and-payouts)
+  - [Catching up on yesterday](#catching-up-on-yesterday)
+  - [Taking turns](#taking-turns)
+  - [Parent approval](#parent-approval)
+  - [Streaks](#streaks)
+  - [Balance, payouts, bonuses and deductions](#balance-payouts-bonuses-and-deductions)
+  - [Savings goals](#savings-goals)
+  - [Which day it is](#which-day-it-is)
   - [Multiple families](#multiple-families)
   - [Auto-refresh and the Settings page](#auto-refresh-and-the-settings-page)
   - [The welcome page](#the-welcome-page)
@@ -153,7 +160,22 @@ affected: when occurrences age out, their earnings are carried into a
 per-child ledger in the same transaction that deletes them, so what a
 child has earned and is owed stays exact forever. What's lost beyond the
 window is the itemisation — which chores made up the total — not the
-total. Payouts are kept indefinitely.
+total. Payouts, bonuses and deductions are kept indefinitely.
+
+### Weekly summary
+
+The top of the History tab sums up one week (Monday to Sunday) per child:
+what they earned, how many must-dos they did, any extra chores, and a mark for
+how each day's must-dos went. Bonuses, deductions and payouts made that week
+are listed too, and this week also shows what the child is owed now. Arrows
+step back through earlier weeks, as far as the kept history covers whole ones.
+A child has the same card for their own week on their page, below the
+checklist and the savings goal.
+
+- It counts chores by the day they were due, like "earned this week".
+- A tick waiting for approval counts as done but not as earned.
+- It is worked out in the browser (`web/app/week.js`) from
+  `ListTaskOccurrences`, so there is no RPC for it.
 
 ### Repeat rules
 
@@ -183,8 +205,8 @@ toggle itself. That's how a completion logged for the wrong child gets
 undone (it stays visible as a missed task rather than vanishing), and
 equally how one missed at the time gets backfilled after the fact. Tasks
 manages task definitions, with the editor opening as a sheet over the list
-rather than a form beneath it. Balance handles payouts and balance
-history. The app bar's user name is itself a dropdown for
+rather than a form beneath it. Balance handles payouts,
+bonuses, deductions and balance history. The app bar's user name is itself a dropdown for
 switching to a specific child's own restricted view, mainly useful for
 previewing what a kid sees, or for a parent marking a chore done on
 behalf of a child who doesn't have their own login — that dropdown only
@@ -195,22 +217,147 @@ login can't casually end up "being" a co-parent.
 
 A child gets two tabs, **Today** and **Settings**, and Today is the whole
 app for them: their own checklist, with what they've earned today, this
-week, and their current balance shown right above it. There's no separate
+week, and their current balance shown right above it, and their savings goal,
+their [week](#weekly-summary) and any recent bonuses and deductions below. There's no separate
 balance/payout page or family-member list for a child to get lost in —
 those are parent-only concerns, tucked into the Balance tab and the
 parent's own Settings page respectively.
 
-### Balance and payouts
+### Catching up on yesterday
+
+Chores due yesterday that nobody ticked off sit under today's list as a
+folded "From yesterday" line with the number left, on a child's own page, the
+parents' Today tab and the kiosk. Unfolded, they tick off like today's. They
+count toward the balance, and toward the week they were due in, but not as
+earned today. One ticked off late stays in the list until midnight so a wrong
+tap can be undone. A chore whose task was deleted, or moved to another child,
+since yesterday isn't offered (`TaskOccurrence.closed`).
+
+### Taking turns
+
+A repeating chore given to more than one child can go round between them
+instead of being everyone's (`Task.rotation`): the next child **each time**
+it's due, or the next one **each week**, from Monday. The editor also asks
+whose turn it is now. Only the child whose turn it is sees the chore, and
+only they can have it ticked off.
+
+- A week the chore isn't due in uses up nobody's turn, so one that repeats
+  every other week still alternates between two children.
+- An edit keeps whose turn it is, unless it changes that. When the child who
+  has the turn is taken off the chore or removed from the family, it passes to
+  the next one.
+- A parent can give today's turn to another of the children, from the arrows
+  next to the chore on Today, until it's ticked off. Every later turn stays as
+  it was. Choosing the child whose turn it was undoes it, and so does an edit
+  that changes the turns, the children or the schedule.
+- Past days stay with the child who had them, whatever changes later.
+- The turn follows the calendar: a missed turn isn't carried over, and turns
+  go on counting while a chore is paused.
+- Turns are worked out from the schedule and `tasks.rotation_from`, not
+  stored (`internal/server/rotation.go`). Only swapped ones are, in
+  `turn_swaps`.
+
+### Parent approval
+
+A chore can be set to need a parent's approval (`Task.needs_approval`, off by
+default), for the ones that are easy to tick without doing. When a child's
+login or the kiosk ticks it off, it waits: it shows as "Waiting for approval"
+and adds nothing to any earnings or the balance. Parents get a notification,
+and a card at the top of Today lists every tick that waits, from any day, with
+**Approve** and **Not done**, and **Approve all** when there is more than
+one. Approving pays the amount the chore was worth
+when it was ticked off and notifies the child; "Not done" just clears the
+tick. Tapping the amber button on a child's card, or completing it in
+History, approves it too.
+
+- A parent's own tick counts at once. So does one through a parent's API
+  key, which is how Home Assistant and the Kindle display usually connect.
+- For the all-done banner and streaks a waiting tick is as good as done: the
+  child did their part.
+- It can still be approved after the chore is deleted or moved to another
+  child. One nobody answers goes with the rest of the history after 62 days.
+- It is stored in `task_occurrences.claimed_at` with `completed_at` left
+  empty, so no earnings query can count it.
+
+### Streaks
+
+Off until a parent turns on "Show days in a row" in Settings, for the whole
+family (`Family.streaks_enabled`). Then, from two days up, "5 days in a row" shows beside a child's chores on their own
+page, the parents' Today tab and the kiosk: the days in a row they finished
+every must-do. Today counts as soon as its last must-do is ticked, and until
+then the streak stands at yesterday's number.
+
+- A day with no must-dos neither counts nor breaks the streak. Can-do chores
+  never affect it.
+- Catching up on yesterday, or a parent backfilling in History, mends it.
+- Nothing is held against a child that wasn't theirs to do at the time: days
+  a chore was paused, belonged to someone else or was only a can-do, or a
+  chore that has since been deleted.
+- It is counted from the kept history, so an unbroken streak longer than that
+  (62 days) shows with a plus.
+
+### Balance, payouts, bonuses and deductions
 
 Balance tracks earnings in the last 7 days and the outstanding balance
-(total earned minus total paid out), plus — per child — what they've
-earned this calendar month and last, with an expandable month-by-month
-table underneath going back further. That table stays available past the
+(total earned, plus bonuses, minus deductions and payouts), plus — per
+child — what they've earned this calendar month and last, with an expandable
+month-by-month table underneath going back further. That table stays available past the
 62-day retention window: the retention purge compacts each month's total
 into `child_monthly_earnings` before deleting the occurrence rows it was
 summed from, the same way it carries a purged balance into `child_ledger`.
 
-Parents can pay out the full balance or a partial amount.
+Parents can pay out the full balance or a partial amount, and can change the
+balance without a chore: a **bonus** (a birthday gift, extra help) or a
+**deduction** (something broken). A deduction needs a reason and can't take
+the balance below zero; a bonus's reason is optional. Neither counts as
+earned, so earned today, this week and the monthly table stay about chores.
+They are rows in `adjustments`, positive or negative, kept indefinitely like
+payouts.
+
+One balance history per child lists payouts, bonuses and deductions together,
+newest first. Each has an undo button (a two-step inline confirm, like
+History's), which deletes the entry and puts the balance back
+(`DeletePayout`, `DeleteAdjustment`, parents only). A bonus that has already
+been paid out can't be undone until the payout is.
+
+The child sees their five latest bonuses and deductions, with the reasons, on
+their own page, and gets a push notification for a bonus. A deduction sends
+none: that's news to give in person. The kiosk shows only the resulting
+balance, never the reasons.
+
+### Savings goals
+
+A child can have one savings goal at a time: what they're saving for and what
+it costs. They set, change and remove it on their own page, and a parent can
+do it for them by switching to their view. A progress bar compares the
+balance with the goal there, on the parents' Today tab and on the kiosk, which
+therefore also shows the goal's name.
+
+No money is set aside. The bar follows the balance, so a payout or a
+deduction moves it back, and reaching or removing a goal changes nothing else.
+
+### Which day it is
+
+A family has a time zone (Settings, under the family's name; `Family.time_zone`),
+and "today" means the family's today everywhere it matters: the date a chore
+is ticked off for, earned today and this week, this month on Balance, and
+the kiosk. Every phone and the kiosk therefore agree on the day, even a
+parent's phone in another country. A new family gets its creator's browser
+zone. A family from before the setting existed gets the zone of the first
+parent to open the app; until then the server counts in UTC.
+
+The server also decides which dates a chore can be ticked off for, since
+the balance sums every completion it records:
+
+- Never after the family's today (with no zone set, one day after UTC's,
+  so a family east of UTC can still tick off the first hours of its day).
+- Only a parent can tick or untick anything older than yesterday; a
+  child's login and the kiosk can't. Parents backfill from History, and
+  everyone can catch up on yesterday from Today (below).
+- Only a date the task is actually due: its schedule matches, it isn't
+  paused, it already existed, and it was already theirs with its current
+  schedule. An occurrence already on record (a
+  completion, or one frozen by a task edit) can always be ticked again.
 
 ### Multiple families
 
@@ -228,11 +375,20 @@ The page auto-refreshes every 5 minutes (so a completion made from another
 device or family member's session shows up without a manual reload),
 pausing automatically while a form on the page has focus so it never wipes
 out something you're mid-typing. This isn't configurable — there's no real
-downside to it, so it's just always on. Web Push notifications (see below),
-renaming the family, and — for a parent — managing family members and
-invitations (see Family membership below), all live on the Settings page,
-since none of them are things you look at often enough to deserve their
-own always-visible tab.
+downside to it, so it's just always on. When the family's day changes, the
+page and the kiosk load the new day's chores within half a minute instead of
+waiting for the next refresh.
+
+A tick shows at once, along with the child's earned-today and balance, and
+is sent in the background. If the server refuses it or can't be reached, the
+tick is taken back and the reason shown. Errors are in the app's language:
+the server answers in English, and `web/app/api.js` translates the ones
+people can run into.
+
+Web Push notifications (see below), renaming the family, and — for a parent —
+managing family members and invitations (see Family membership below), all
+live on the Settings page, since none of them are things you look at often
+enough to deserve their own always-visible tab.
 
 ### The welcome page
 
@@ -311,7 +467,10 @@ browser. Enabling notifications from the Settings page subscribes the
 current browser via `PushManager` and registers that subscription with the
 server; completing a task then pushes a notification to every *other*
 subscribed device in the family (not the one that just completed it) with
-the child's name and the task title. A subscription the push service
+the child's name, the task title and the amount, written in the language
+that device uses the app in (see Language below). A tick that needs approval
+notifies only the parents, and approving it only the child. Ticking off something
+already done (a double tap, a retry) sends nothing. A subscription the push service
 reports as gone (the browser unsubscribed, or it expired) is cleaned up
 automatically on the next send attempt.
 
@@ -400,7 +559,10 @@ The app's own name is part of that: it's **Chores** in English,
 Swedish, including the name an installed PWA takes (see Installing as an
 app below). Because the manifest is JSON served by Go while the UI is JS,
 those names are declared twice — `app.name` in `web/i18n.js` and `appNames`
-in `web/manifest.go` — and have to be kept in step.
+in `web/manifest.go` — and have to be kept in step. Push notifications take
+their title from `appNames` too, and their text from `pushTexts` in
+`internal/server/push.go`, in the language each device subscribed with (sent
+with the subscription, and re-sent when the language changes).
 
 Only English and Bokmål have their own welcome-page screenshots — Nynorsk
 uses the Bokmål set and Swedish the English one (see The welcome page above).
@@ -412,12 +574,19 @@ OS's light/dark setting, which is all the app did before this option
 existed), **Light**, **Dark**, **Retro**, **Playful**, **Hacker**, **High
 Contrast**, **Fairytale Forest**, **Pirate Map**,
 **Underwater World**, **Robot Workshop**, **Cabin & Outdoors**, **Monster
-Lab**, **Dinosaur Park**, **Mission Base**, **Block World**, and **Cozy
-Home**. Like the language and currency choices, it's purely a
+Lab**, **Dinosaur Park**, **Mission Base**, **Block World**, **Cozy
+Home**, **Christmas**, **Easter**, **17 May** and **Halloween**. Like the language and currency choices, it's purely a
 `localStorage` preference on that device and never reaches the server.
 Each theme is a block of CSS custom properties in `web/app.css`
 (`:root[data-theme="..."]`); add one there and an entry in `THEME_OPTIONS`
 in `web/app/shell.js` to add another.
+
+The last four can **switch on by themselves for the holidays**, off by default
+and also a choice per device: Christmas from 1 December to 6 January, Easter
+from the Friday before Palm Sunday to Easter Monday, 17 May from 10 to 17 May
+(only on a device in the Europe/Oslo time zone) and Halloween from 24 to 31
+October. The chosen theme comes back afterwards. The dates are in
+`seasonalTheme()` in `web/theme.js`, which runs before the first paint.
 
 **Hacker** is the one theme with more than tokens: it matches the hacker
 theme on clock.apphub.casa — the VT323 pixel font (self-hosted in
@@ -425,6 +594,16 @@ theme on clock.apphub.casa — the VT323 pixel font (self-hosted in
 `$ ` prompt and blinking cursor on screen titles — plus a faint pixel-alien
 background tile and an alien in the all-done banner. It absorbed the old
 Space Invaders theme; a stored `space-invaders` choice is read as `hacker`.
+
+**Christmas** is the other one, after the Christmas theme on
+clock.apphub.casa: warm brown and cream with metallic gold for buttons and
+headings, screen titles in Dancing Script Bold (self-hosted in `web/fonts/`)
+with a twinkling star, candlelit bokeh behind the cards, a light string
+under the app bar, snow on every card and on the tab bar (along the bottom
+of the window on a wide screen), and falling snow drawn on a canvas by
+`web/app/snow.js` (~30 fps, at most 80 crystals, never with reduced motion;
+it watches `data-theme` and only exists while the theme is picked). The
+drawings are SVG data URIs in `web/app.css`, like `--bg-pattern`.
 
 Most of the newer themes also set `--bg-pattern`, a repeating decorative
 background tile drawn as an inline SVG data URI rather than a separate
@@ -634,9 +813,9 @@ family it belongs to, but only for the permissions the key was created with:
 | --- | --- |
 | Read | every `List*`/`Get*` RPC and `GetMyMembership` |
 | Tick off tasks | `CompleteTask`, `UncompleteTask` |
-| Manage tasks | `CreateTask`, `UpdateTask`, `DeleteTask` |
-| Manage children | `CreateUser`, `RemoveChild` |
-| Payouts | `CreatePayout` |
+| Manage tasks | `CreateTask`, `UpdateTask`, `SwapTurn`, `DeleteTask` |
+| Manage children | `CreateUser`, `RemoveChild`, `SetSavingsGoal`, `DeleteSavingsGoal` |
+| Payouts | `CreatePayout`, `DeletePayout`, `CreateAdjustment`, `DeleteAdjustment` |
 | Family admin | creating, renaming and deleting families, the kiosk key, invitations, `UpdateUser`, `LeaveFamily` |
 
 A new key gets Read and Tick off tasks unless the request names others.
@@ -721,6 +900,25 @@ a Norwegian install doesn't get handed the English name. On a phone, use the bro
 the address bar. `web/sw.js` also handles incoming Web Push events (see
 Push notifications above) and focuses or opens the app when a notification
 is tapped.
+
+### Backups
+
+The backup is Fly's own daily snapshot of the volume, kept for 60 days
+(`fly volumes update <volume-id> --snapshot-retention 60`; Fly's default is
+5). A snapshot can be up to a day old, so that is the most a restore can
+lose. The privacy policy states the 60 days, because deleted data lives on in
+the snapshots until they expire: change one and change the other.
+
+To restore, or just to look inside an old copy, create a new volume from a
+snapshot. It leaves the live one alone:
+
+```bash
+fly volumes snapshots list <volume-id>
+```
+
+```bash
+fly volumes create chores_data --snapshot-id <snapshot-id> --region arn --app <app>
+```
 
 ## Deploying a schema change
 
@@ -810,7 +1008,7 @@ the same checks plus the unit tests without prek.
 `scripts/e2e.sh` (or `make e2e`) builds the app and devauth, starts them on
 their own ports (:8081, :9998) with a throwaway database, and runs
 `e2e/smoke.js` in Chromium: welcome and privacy pages, log in, tick a
-chore off on Today, check it survives a reload and shows in the balance,
+chore off on Today, check it shows at once, survives a reload and shows in the balance,
 then untick it from the kiosk dashboard. Any console error fails the run,
 which is what catches a script the Content-Security-Policy blocks.
 

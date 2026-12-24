@@ -84,6 +84,26 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_families_dashboard_key ON families(dashboard_key)`); err != nil {
 		return fmt.Errorf("create idx_families_dashboard_key: %w", err)
 	}
+	if !familyCols["time_zone"] {
+		if _, err := db.Exec(`ALTER TABLE families ADD COLUMN time_zone TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add families.time_zone: %w", err)
+		}
+	}
+	if !familyCols["streaks_enabled"] {
+		if _, err := db.Exec(`ALTER TABLE families ADD COLUMN streaks_enabled INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("add families.streaks_enabled: %w", err)
+		}
+	}
+
+	pushCols, err := columnSet(db, "push_subscriptions")
+	if err != nil {
+		return err
+	}
+	if !pushCols["lang"] {
+		if _, err := db.Exec(`ALTER TABLE push_subscriptions ADD COLUMN lang TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add push_subscriptions.lang: %w", err)
+		}
+	}
 
 	userCols, err := columnSet(db, "users")
 	if err != nil {
@@ -166,6 +186,38 @@ func migrate(db *sql.DB) error {
 	if !taskCols["deleted_at"] {
 		if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN deleted_at TEXT`); err != nil {
 			return fmt.Errorf("add tasks.deleted_at: %w", err)
+		}
+	}
+	for _, col := range []string{"derived_from", "mandatory_from", "rotation", "rotation_from"} {
+		if taskCols[col] {
+			continue
+		}
+		if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add tasks.%s: %w", col, err)
+		}
+	}
+
+	if !taskCols["needs_approval"] {
+		if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN needs_approval INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("add tasks.needs_approval: %w", err)
+		}
+	}
+	assignmentCols, err := columnSet(db, "task_assignments")
+	if err != nil {
+		return err
+	}
+	if !assignmentCols["position"] {
+		if _, err := db.Exec(`ALTER TABLE task_assignments ADD COLUMN position INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("add task_assignments.position: %w", err)
+		}
+	}
+	occurrenceCols, err := columnSet(db, "task_occurrences")
+	if err != nil {
+		return err
+	}
+	if !occurrenceCols["claimed_at"] {
+		if _, err := db.Exec(`ALTER TABLE task_occurrences ADD COLUMN claimed_at TEXT`); err != nil {
+			return fmt.Errorf("add task_occurrences.claimed_at: %w", err)
 		}
 	}
 

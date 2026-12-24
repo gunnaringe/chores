@@ -7,8 +7,10 @@ import (
 	"fmt"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	v1 "github.com/gunnaringe/chores/gen/chores/v1"
+	"github.com/gunnaringe/chores/internal/scheduling"
 )
 
 func dedupeStrings(ids []string) []string {
@@ -63,8 +65,8 @@ func (s *Server) setTaskAssignments(ctx context.Context, q querier, taskID strin
 	if _, err := q.ExecContext(ctx, `DELETE FROM task_assignments WHERE task_id = ?`, taskID); err != nil {
 		return err
 	}
-	for _, id := range childIDs {
-		if _, err := q.ExecContext(ctx, `INSERT INTO task_assignments (task_id, child_id) VALUES (?, ?)`, taskID, id); err != nil {
+	for i, id := range childIDs {
+		if _, err := q.ExecContext(ctx, `INSERT INTO task_assignments (task_id, child_id, position) VALUES (?, ?, ?)`, taskID, id, i); err != nil {
 			return err
 		}
 	}
@@ -72,7 +74,7 @@ func (s *Server) setTaskAssignments(ctx context.Context, q querier, taskID strin
 }
 
 func (s *Server) taskChildIDs(ctx context.Context, taskID string) ([]string, error) {
-	rows, err := s.ro.QueryContext(ctx, `SELECT child_id FROM task_assignments WHERE task_id = ?`, taskID)
+	rows, err := s.ro.QueryContext(ctx, `SELECT child_id FROM task_assignments WHERE task_id = ? ORDER BY position, rowid`, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +96,7 @@ func (s *Server) taskAssignmentsByFamily(ctx context.Context, familyID string) (
 	rows, err := s.ro.QueryContext(ctx,
 		`SELECT ta.task_id, ta.child_id FROM task_assignments ta
 		 JOIN tasks t ON t.id = ta.task_id
-		 WHERE t.family_id = ?`,
+		 WHERE t.family_id = ? ORDER BY ta.position, ta.rowid`,
 		familyID,
 	)
 	if err != nil {
@@ -144,6 +146,19 @@ func (s *Server) CreateTask(ctx context.Context, req *connect.Request[v1.CreateT
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
+	rotationDB, err := rotationToDB(req.Msg.GetRotation())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+
+	today, _, err := s.familyToday(ctx, s.ro, familyID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	rotationFrom, turn := "", ""
+	if rotationDB != "" {
+		rotationFrom, turn = scheduling.FormatDate(today), childIDs[0]
+	}
 
 	id := newID()
 	now := nowUTC()
@@ -152,10 +167,10 @@ func (s *Server) CreateTask(ctx context.Context, req *connect.Request[v1.CreateT
 	// except the parent's task list.
 	if err := s.inTx(ctx, func(q querier) error {
 		if _, err := q.ExecContext(ctx,
-			`INSERT INTO tasks (id, family_id, title, description, price_cents, schedule, active, created_at, icon_type, icon_value, repeat_mode, days_of_week, repeat_interval_weeks, start_date, classification)
-			 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO tasks (id, family_id, title, description, price_cents, schedule, active, created_at, icon_type, icon_value, repeat_mode, days_of_week, repeat_interval_weeks, start_date, classification, mandatory_from, needs_approval, rotation, rotation_from)
+			 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, familyID, title, req.Msg.GetDescription(), priceCents, spec.Cron, formatTime(now), iconType, iconValue,
-			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate, classificationDB,
+			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate, classificationDB, scheduling.FormatDate(today), req.Msg.GetNeedsApproval(), rotationDB, rotationFrom,
 		); err != nil {
 			return fmt.Errorf("create task: %w", err)
 		}
@@ -168,7 +183,8 @@ func (s *Server) CreateTask(ctx context.Context, req *connect.Request[v1.CreateT
 			Id: id, FamilyId: familyID, Title: title, Description: req.Msg.GetDescription(),
 			Price: money(priceCents), Schedule: scheduleFromSpec(spec), Active: true, CreatedAt: timestampPB(now),
 			ChildIds: childIDs, Icon: taskIconFromDB(iconType, iconValue),
-			Classification: classificationFromDB(classificationDB),
+			Classification: classificationFromDB(classificationDB), NeedsApproval: req.Msg.GetNeedsApproval(),
+			Rotation: req.Msg.GetRotation(), RotationFrom: rotationFrom, TurnChildId: turn,
 		},
 	}), nil
 }
@@ -215,18 +231,58 @@ func (s *Server) UpdateTask(ctx context.Context, req *connect.Request[v1.UpdateT
 	// never pinned — would be a silent, permanent misstatement of what a
 	// child earned.
 	notFound := errors.New("task not found")
-	freeze := restatesHistory(existing, req.Msg)
+	resuming := !existing.GetActive() && req.Msg.GetActive()
+	today, _, err := s.familyToday(ctx, s.ro, existing.FamilyId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	todayStr := scheduling.FormatDate(today)
+
+	rotation := existing.GetRotation()
+	if req.Msg.Rotation != nil {
+		rotation = req.Msg.GetRotation()
+	}
+	rotationDB, err := rotationToDB(rotation)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	rotationFrom, turnsChanged := "", rotation != existing.GetRotation()
+	if rotationDB != "" {
+		current := turnChild(existing, today)
+		turn := req.Msg.GetTurnChildId()
+		switch {
+		case turn != "" && !containsString(childIDs, turn):
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("turn_child_id must be one of child_ids"))
+		case turn == "" && current == "":
+			turn = childIDs[0]
+		case turn == "":
+			turn = passTurn(existing.GetChildIds(), current, childIDs)
+		}
+		turnsChanged = turnsChanged || turn != current || !sameRotation(existing.GetChildIds(), childIDs) ||
+			!proto.Equal(existing.GetSchedule(), req.Msg.GetSchedule())
+		if turnsChanged {
+			rotationFrom, childIDs = todayStr, startWith(childIDs, turn)
+		} else {
+			rotationFrom, childIDs = existing.GetRotationFrom(), existing.GetChildIds()
+		}
+	}
+	// While paused there is nothing to freeze: pausing already did.
+	freeze := existing.GetActive() && (turnsChanged || restatesHistory(existing, req.Msg))
 	err = s.inTx(ctx, func(q querier) error {
 		if freeze {
-			if err := s.freezeOccurrences(ctx, q, existing, nowUTC()); err != nil {
+			if err := s.freezeOccurrences(ctx, q, existing, today); err != nil {
 				return fmt.Errorf("freeze occurrences: %w", err)
 			}
 		}
 		res, err := q.ExecContext(ctx,
 			`UPDATE tasks SET title = ?, description = ?, price_cents = ?, schedule = ?, active = ?, icon_type = ?, icon_value = ?,
-			 repeat_mode = ?, days_of_week = ?, repeat_interval_weeks = ?, start_date = ?, classification = ? WHERE id = ? AND deleted_at IS NULL`,
+			 repeat_mode = ?, days_of_week = ?, repeat_interval_weeks = ?, start_date = ?,
+			 mandatory_from = CASE WHEN classification = ? THEN mandatory_from ELSE ? END, classification = ?,
+			 derived_from = CASE WHEN ? THEN ? ELSE derived_from END,
+			 needs_approval = COALESCE(?, needs_approval), rotation = ?, rotation_from = ? WHERE id = ? AND deleted_at IS NULL`,
 			req.Msg.GetTitle(), req.Msg.GetDescription(), priceCents, spec.Cron, req.Msg.GetActive(), iconType, iconValue,
-			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate, classificationDB, taskID,
+			string(spec.Mode), daysOfWeekToDB(spec.DaysOfWeek), spec.IntervalWeeks, spec.StartDate,
+			classificationDB, todayStr, classificationDB, freeze || resuming, todayStr, req.Msg.NeedsApproval, rotationDB, rotationFrom, taskID,
 		)
 		if err != nil {
 			return fmt.Errorf("update task: %w", err)
@@ -236,6 +292,12 @@ func (s *Server) UpdateTask(ctx context.Context, req *connect.Request[v1.UpdateT
 		}
 		if err := s.setTaskAssignments(ctx, q, taskID, childIDs); err != nil {
 			return fmt.Errorf("assign task: %w", err)
+		}
+		// The parent has just said whose turn it is now.
+		if turnsChanged {
+			if _, err := q.ExecContext(ctx, `DELETE FROM turn_swaps WHERE task_id = ? AND due_date >= ?`, taskID, todayStr); err != nil {
+				return fmt.Errorf("drop swapped turn: %w", err)
+			}
 		}
 		return nil
 	})
@@ -249,6 +311,9 @@ func (s *Server) UpdateTask(ctx context.Context, req *connect.Request[v1.UpdateT
 	task, err := s.getTask(ctx, taskID)
 	if err != nil {
 		return nil, err
+	}
+	if err := s.setTurns(ctx, []*v1.Task{task}, task.FamilyId, today); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	return connect.NewResponse(&v1.UpdateTaskResponse{Task: task}), nil
 }
@@ -285,17 +350,17 @@ func (s *Server) DeleteTask(ctx context.Context, req *connect.Request[v1.DeleteT
 }
 
 const taskColumns = `id, family_id, title, description, price_cents, schedule, active, created_at, icon_type, icon_value,
-	repeat_mode, days_of_week, repeat_interval_weeks, start_date, classification, deleted_at`
+	repeat_mode, days_of_week, repeat_interval_weeks, start_date, classification, deleted_at, needs_approval, rotation, rotation_from`
 
 func scanTask(row rowScanner) (*v1.Task, error) {
 	var t v1.Task
-	var createdAt, iconType, iconValue, repeatMode, daysOfWeek, startDate, cronExpr, classification string
+	var createdAt, iconType, iconValue, repeatMode, daysOfWeek, startDate, cronExpr, classification, rotation string
 	var active bool
 	var priceCents int64
 	var intervalWeeks int32
 	var deletedAt sql.NullString
 	if err := row.Scan(&t.Id, &t.FamilyId, &t.Title, &t.Description, &priceCents, &cronExpr, &active, &createdAt, &iconType, &iconValue,
-		&repeatMode, &daysOfWeek, &intervalWeeks, &startDate, &classification, &deletedAt); err != nil {
+		&repeatMode, &daysOfWeek, &intervalWeeks, &startDate, &classification, &deletedAt, &t.NeedsApproval, &rotation, &t.RotationFrom); err != nil {
 		return nil, err
 	}
 	ts, err := parseTime(createdAt)
@@ -308,6 +373,7 @@ func scanTask(row rowScanner) (*v1.Task, error) {
 	t.Icon = taskIconFromDB(iconType, iconValue)
 	t.Schedule = scheduleFromSpec(specFromDB(repeatMode, cronExpr, daysOfWeek, intervalWeeks, startDate))
 	t.Classification = classificationFromDB(classification)
+	t.Rotation = rotationFromDB(rotation)
 	if deletedAt.Valid && deletedAt.String != "" {
 		deleted, err := parseTime(deletedAt.String)
 		if err != nil {
@@ -323,10 +389,12 @@ func scanTask(row rowScanner) (*v1.Task, error) {
 // against. Occurrence expansion, which does need deleted tasks, goes
 // through listTasksForOccurrences instead.
 func (s *Server) getTask(ctx context.Context, taskID string) (*v1.Task, error) {
-	row := s.ro.QueryRowContext(ctx,
-		`SELECT `+taskColumns+` FROM tasks WHERE id = ? AND deleted_at IS NULL`,
-		taskID,
-	)
+	return s.getTaskWhere(ctx, taskID, ` AND deleted_at IS NULL`)
+}
+
+// getTaskWhere is getTask with its own condition; "" includes deleted tasks.
+func (s *Server) getTaskWhere(ctx context.Context, taskID, and string) (*v1.Task, error) {
+	row := s.ro.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE id = ?`+and, taskID)
 	t, err := scanTask(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("task not found"))
@@ -375,8 +443,15 @@ func (s *Server) ListTasks(ctx context.Context, req *connect.Request[v1.ListTask
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	today, _, err := s.familyToday(ctx, s.ro, familyID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 	for _, t := range tasks {
 		t.ChildIds = assignments[t.GetId()]
+	}
+	if err := s.setTurns(ctx, tasks, familyID, today); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
 	return connect.NewResponse(&v1.ListTasksResponse{Tasks: tasks}), nil

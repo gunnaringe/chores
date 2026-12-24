@@ -4,8 +4,10 @@
 // globals.
 
 import { loadAuth, loadFamilyData, loadMembership, loadPushConfig, selectMembership, setFamilyId, setUserId, state, withError } from "./state.js";
-import { applyTheme, getTheme } from "./helpers.js";
+import { applyTheme } from "./helpers.js";
 import { bootDashboard, isDashboardRoute } from "./dashboard.js";
+import { startSnow } from "./snow.js";
+import { syncPushLanguage } from "./push.js";
 
 // Read-only fields holding something to copy (invite links, dashboard
 // keys, tokens) select their whole value on click. Delegated from here
@@ -27,9 +29,10 @@ document.addEventListener("click", (e) => {
 applyTheme();
 if (window.matchMedia) {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (!getTheme()) applyTheme();
+    applyTheme();
   });
 }
+startSnow();
 
 if (isDashboardRoute()) {
   bootDashboard();
@@ -68,5 +71,6 @@ if (isDashboardRoute()) {
     } catch (e) {
       console.warn("push config unavailable:", e);
     }
+    syncPushLanguage();
   });
 }
