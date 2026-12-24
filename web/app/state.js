@@ -171,39 +171,48 @@ function applyPendingTicks() {
   for (const [key, tick] of pendingTicks) setStatusLocally(key, tick.status);
 }
 
-export function tickOccurrence(occ, done) {
-  const key = tickKey(occ);
-  const before = tickStatus(occ);
-  const status = !done ? "todo" : occ.needsApproval && !ticksAsParent() ? "waiting" : "done";
-  const previous = pendingTicks.get(key);
-  const tick = { status };
-  // A tick and an untick of the same chore must reach the server in the
-  // order they were tapped, so the second waits for the first.
-  tick.sent = (previous ? previous.sent.catch(() => {}) : Promise.resolve()).then(() =>
-    call(done ? "CompleteTask" : "UncompleteTask", { taskId: occ.taskId, childId: occ.childId, dueDate: occ.dueDate })
-  );
-  pendingTicks.set(key, tick);
-  setStatusLocally(key, status);
+export const tickOccurrence = (occ, done) => tickOccurrences([occ], done);
+
+// Several at once share one reload. One that fails is taken back without
+// holding up the others.
+export function tickOccurrences(occs, done) {
+  const ticks = occs.map((occ) => {
+    const key = tickKey(occ);
+    const before = tickStatus(occ);
+    const status = !done ? "todo" : occ.needsApproval && !ticksAsParent() ? "waiting" : "done";
+    const previous = pendingTicks.get(key);
+    const tick = { status };
+    // A tick and an untick of the same chore must reach the server in the
+    // order they were tapped, so the second waits for the first.
+    tick.sent = (previous ? previous.sent.catch(() => {}) : Promise.resolve()).then(() =>
+      call(done ? "CompleteTask" : "UncompleteTask", { taskId: occ.taskId, childId: occ.childId, dueDate: occ.dueDate })
+    );
+    pendingTicks.set(key, tick);
+    setStatusLocally(key, status);
+    return { key, before, tick };
+  });
   render();
   return withError(async () => {
-    const forget = () => {
+    const forget = ({ key, tick }) => {
       if (pendingTicks.get(key) === tick) pendingTicks.delete(key);
     };
-    try {
-      await tick.sent;
-    } catch (e) {
+    const results = await Promise.allSettled(ticks.map(({ tick }) => tick.sent));
+    const failed = results.find((r) => r.status === "rejected");
+    const sent = ticks.filter((t_, i) => {
+      if (results[i].status === "fulfilled") return true;
       // A newer tap on the same chore owns what's shown now.
-      if (pendingTicks.get(key) === tick) setStatusLocally(key, before);
-      forget();
-      throw e;
-    }
-    // Forgotten only after a load that started once the server had it: see
+      if (pendingTicks.get(t_.key) === t_.tick) setStatusLocally(t_.key, t_.before);
+      forget(t_);
+      return false;
+    });
+    // Forgotten only after a load that started once the server had them: see
     // above for what an older load would otherwise show.
     try {
-      await loadFamilyData();
+      if (sent.length) await loadFamilyData();
     } finally {
-      forget();
+      sent.forEach(forget);
     }
+    if (failed) throw failed.reason;
   });
 }
 

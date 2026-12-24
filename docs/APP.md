@@ -264,7 +264,8 @@ default), for the ones that are easy to tick without doing. When a child's
 login or the kiosk ticks it off, it waits: it shows as "Waiting for approval"
 and adds nothing to any earnings or the balance. Parents get a notification,
 and a card at the top of Today lists every tick that waits, from any day, with
-**Approve** and **Not done**. Approving pays the amount the chore was worth
+**Approve** and **Not done**, and **Approve all** when there is more than
+one. Approving pays the amount the chore was worth
 when it was ticked off and notifies the child; "Not done" just clears the
 tick. Tapping the amber button on a child's card, or completing it in
 History, approves it too.
