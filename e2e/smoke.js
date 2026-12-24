@@ -47,6 +47,19 @@ const row = (page) => page.locator(".occurrence-row", { hasText: TASK }).first()
   });
   const { dashboardKey } = await api.call("SetupDashboard", { familyId: family.id });
 
+  // Holiday themes: the first and last day of each, and the days around them.
+  const seasons = {
+    "2026-11-30": "", "2026-12-01": "christmas", "2027-01-06": "christmas", "2027-01-07": "",
+    "2027-03-18": "", "2027-03-19": "easter", "2027-03-29": "easter", "2027-03-30": "",
+    "2038-04-15": "", "2038-04-16": "easter", "2038-04-26": "easter", "2038-04-27": "",
+    "2027-10-23": "", "2027-10-24": "halloween", "2027-10-31": "halloween", "2027-11-01": "",
+  };
+  const wrong = await welcome.page.evaluate(
+    (days) => Object.keys(days).filter((d) => seasonalTheme(new Date(`${d}T12:00`)) !== days[d]),
+    seasons
+  );
+  check(!wrong.length, `holiday themes start and end on the right days ${wrong}`);
+
   // Parent: tick the chore off on Today, and it stays ticked after a reload.
   const s = await open({ storageState: await welcome.storageState() });
   await s.login();
