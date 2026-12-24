@@ -102,6 +102,14 @@ CREATE TABLE IF NOT EXISTS task_assignments (
 );
 CREATE INDEX IF NOT EXISTS idx_task_assignments_child ON task_assignments(child_id);
 
+-- One day's turn at a rotating chore given to another child. See SwapTurn.
+CREATE TABLE IF NOT EXISTS turn_swaps (
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    due_date TEXT NOT NULL,
+    child_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (task_id, due_date)
+);
+
 -- One instance of a task, for one child, on one date. A row exists once
 -- something has been recorded about that instance; instances nothing has
 -- happened to yet are derived from the task's schedule at read time and

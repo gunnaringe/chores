@@ -74,6 +74,7 @@ var tokenMethodPermission = map[string]v1.TokenPermission{
 
 	"CreateTask": v1.TokenPermission_TOKEN_PERMISSION_MANAGE_CHORES,
 	"UpdateTask": v1.TokenPermission_TOKEN_PERMISSION_MANAGE_CHORES,
+	"SwapTurn":   v1.TokenPermission_TOKEN_PERMISSION_MANAGE_CHORES,
 	"DeleteTask": v1.TokenPermission_TOKEN_PERMISSION_MANAGE_CHORES,
 
 	"CreateUser":  v1.TokenPermission_TOKEN_PERMISSION_MANAGE_CHILDREN,

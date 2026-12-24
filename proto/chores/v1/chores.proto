@@ -193,8 +193,11 @@ message Task {
   TaskRotation rotation = 20;
   string rotation_from = 21;
   // Whose turn it is today or, when it isn't due today, the next time it is.
-  // Empty without a rotation.
+  // Empty without a rotation. A swap for today doesn't change it.
   string turn_child_id = 22;
+  // The child who has today's turn instead of turn_child_id: see SwapTurn.
+  // Empty when nobody has.
+  string swapped_to_child_id = 23;
 }
 
 // One instance of a task, for one child, on one calendar date — the single
@@ -538,6 +541,20 @@ message UpdateTaskRequest {
   string turn_child_id = 18;
 }
 message UpdateTaskResponse {
+  Task task = 1;
+}
+
+// Gives one day's turn at a chore with a rotation to another child. Every
+// other turn stays as it was. Parents only. A later UpdateTask that changes
+// the turns, the children or the schedule drops it.
+message SwapTurnRequest {
+  string task_id = 1;
+  // YYYY-MM-DD. Only the family's today, for now.
+  string due_date = 2;
+  // One of the task's child_ids. The child whose turn it was undoes a swap.
+  string child_id = 3;
+}
+message SwapTurnResponse {
   Task task = 1;
 }
 
@@ -932,6 +949,7 @@ service ChoresService {
 
   rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse);
   rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse);
+  rpc SwapTurn(SwapTurnRequest) returns (SwapTurnResponse);
   rpc DeleteTask(DeleteTaskRequest) returns (DeleteTaskResponse);
   rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
   rpc ListTaskOccurrences(ListTaskOccurrencesRequest) returns (ListTaskOccurrencesResponse);

@@ -139,6 +139,10 @@ func (s *Server) expandOccurrences(ctx context.Context, familyID, childFilter st
 	if err != nil {
 		return nil, err
 	}
+	swaps, err := s.turnSwaps(ctx, s.ro, familyID)
+	if err != nil {
+		return nil, err
+	}
 	tasksByID := make(map[string]*v1.Task, len(tasks))
 	for _, t := range tasks {
 		tasksByID[t.GetId()] = t
@@ -169,7 +173,7 @@ func (s *Server) expandOccurrences(ctx context.Context, familyID, childFilter st
 		// A deleted task stops generating the day it was deleted. Before
 		// that date it behaves exactly as it did while it existed, which is
 		// what keeps its history — completed and merely due alike — intact.
-		mine, err := turnFunc(t, spec, end)
+		mine, err := turnFunc(t, spec, end, swaps[t.GetId()])
 		if err != nil {
 			continue
 		}
@@ -340,7 +344,11 @@ func (s *Server) freezeOccurrences(ctx context.Context, q querier, task *v1.Task
 	if err != nil || len(dates) == 0 {
 		return nil
 	}
-	mine, err := turnFunc(task, spec, end)
+	swaps, err := s.turnSwaps(ctx, q, task.GetFamilyId())
+	if err != nil {
+		return err
+	}
+	mine, err := turnFunc(task, spec, end, swaps[task.GetId()])
 	if err != nil {
 		return err
 	}

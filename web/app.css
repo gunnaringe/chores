@@ -1619,6 +1619,13 @@ label {
 /* A ticked-off row recedes so what's still open reads first. Only the text
    and icon fade — the green tick stays at full strength. */
 .occurrence-row.done .task-row-main { opacity: 0.55; }
+/* "Who does it today?" takes the full width under the chore it's for. */
+.occurrence-row:has(.swap-picker) { flex-wrap: wrap; }
+.occurrence-row:has(.swap-picker) .task-row-main { flex: 1 1 0; }
+.swap-picker { flex: 1 0 100%; padding-bottom: 4px; }
+.swap-picker .section-label { margin-top: 0; margin-left: 0; padding-left: 0; }
+.swap-picker .toggle-chip { min-height: 44px; }
+.swap-picker .toggle-chip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .occurrence-row.done .task-title { text-decoration: line-through; }
 
 /* Shown above the list once a child's required chores are all done. */
