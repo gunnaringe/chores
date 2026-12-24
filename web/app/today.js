@@ -2,7 +2,7 @@
 // child's own checklist — both built from renderOccurrenceRow().
 
 import { call } from "./api.js";
-import { isParent, isTicked, loadFamilyData, state, tickOccurrence, withError } from "./state.js";
+import { isParent, isTicked, loadFamilyData, state, tickOccurrence, tickOccurrences, withError } from "./state.js";
 import { renderAdjustmentLine } from "./balance.js";
 import { renderGoalCard, renderGoalProgress } from "./goal.js";
 import { avatarHtml, el, escapeHtml, formatAmount, formatDateStr, formatSignedAmount, groupOccurrencesByClassification, isOptionalTask, taskIconHtml, todayStr } from "./helpers.js";
@@ -259,6 +259,12 @@ function renderApprovals() {
     row.querySelector('[data-action="decline"]').addEventListener("click", () => tickOccurrence(occ, false));
     card.appendChild(row);
   });
+  if (waiting.length > 1) {
+    const all = el(`<button type="button" class="secondary approve-all">${escapeHtml(t("today.approveAll", { count: waiting.length }))}</button>`);
+    // Exactly the ones listed here, not one that comes in meanwhile.
+    all.addEventListener("click", () => tickOccurrences(waiting, true));
+    card.appendChild(all);
+  }
   return card;
 }
 

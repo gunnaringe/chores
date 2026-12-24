@@ -1809,6 +1809,7 @@ label {
 .waiting-text { color: var(--pill-mandatory-fg); }
 .approvals .row { flex-wrap: wrap; gap: 8px; }
 .approvals .actions { margin-left: auto; }
+.approve-all { width: 100%; margin-top: 12px; }
 .checkbtn.todo {
   background: transparent;
   color: transparent;
