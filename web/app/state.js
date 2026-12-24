@@ -2,7 +2,7 @@
 // family data from the API, and the background auto-refresh.
 
 import { call } from "./api.js";
-import { dateStrOf, dayBeforeStr, deviceTimeZone, mondayOfWeekStr, setFamilyTimeZone, todayStr } from "./helpers.js";
+import { applyTheme, dateStrOf, dayBeforeStr, deviceTimeZone, mondayOfWeekStr, setFamilyTimeZone, todayStr } from "./helpers.js";
 import { render } from "./shell.js";
 import { loadDashboardData } from "./dashboard.js";
 
@@ -225,6 +225,8 @@ let loadedDay = "";
 // be caught up on, plus what was ticked off today, so a chore stays where it
 // was tapped and a wrong tap can be undone until midnight.
 export function setLoadedOccurrences(day, occurrences) {
+  // A holiday theme may start or end with the new day.
+  if (day !== loadedDay) applyTheme();
   loadedDay = day;
   // A chore deleted today is still listed for today, but can't be ticked.
   state.occurrences = occurrences.filter((o) => o.dueDate === day && (o.completedAt || !o.closed));

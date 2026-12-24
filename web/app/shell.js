@@ -4,7 +4,7 @@
 
 import { call } from "./api.js";
 import { currentUser, getHomeUserId, isParent, loadFamilyData, loadMembership, roleLabel, selectMembership, setUserId, state, withError } from "./state.js";
-import { CURRENCIES, avatarHtml, deviceTimeZone, el, escapeHtml, getCurrency, getTheme, setCurrency, setTheme } from "./helpers.js";
+import { CURRENCIES, avatarHtml, currentSeason, deviceTimeZone, el, escapeHtml, getCurrency, getSeasonalThemes, getTheme, setCurrency, setSeasonalThemes, setTheme } from "./helpers.js";
 import { renderChildTasksTab, renderTodayTab, resetTodayUiState } from "./today.js";
 import { renderAddTaskFab, renderTaskSheet, renderTasksManagementTab, resetTasksUiState, taskSheetIsOpen } from "./tasks.js";
 import { renderHistoryTab, resetHistoryUiState } from "./history.js";
@@ -87,9 +87,13 @@ const THEME_OPTIONS = [
   { value: "block-world", labelKey: "settings.themeBlockWorld" },
   { value: "cozy-home", labelKey: "settings.themeCozyHome" },
   { value: "christmas", labelKey: "settings.themeChristmas" },
+  { value: "easter", labelKey: "settings.themeEaster" },
+  { value: "may-17", labelKey: "settings.themeMay17" },
+  { value: "halloween", labelKey: "settings.themeHalloween" },
 ];
 export function renderThemeSwitcher() {
   const current = getTheme();
+  const season = THEME_OPTIONS.find((o) => o.value && o.value === currentSeason());
   const options = THEME_OPTIONS.map((o) => `<option value="${o.value}" ${o.value === current ? "selected" : ""}>${escapeHtml(t(o.labelKey))}</option>`).join("");
   const card = el(`
     <div class="card">
@@ -98,8 +102,16 @@ export function renderThemeSwitcher() {
       <select id="theme-switcher" aria-label="${escapeHtml(t("settings.themeHeading"))}">
         ${options}
       </select>
+      <label class="switch-row perm-row" style="margin-top:10px;">
+        <span>${escapeHtml(t("settings.seasonal"))}<span class="hint">${escapeHtml(season ? t("settings.seasonalNow", { name: t(season.labelKey) }) : t("settings.seasonalHint"))}</span></span>
+        <input type="checkbox" id="seasonal-themes" ${getSeasonalThemes() ? "checked" : ""} />
+      </label>
     </div>
   `);
+  card.querySelector("#seasonal-themes").addEventListener("change", (e) => {
+    setSeasonalThemes(e.target.checked);
+    render();
+  });
   card.querySelector("#theme-switcher").addEventListener("change", (e) => {
     setTheme(e.target.value);
     render();

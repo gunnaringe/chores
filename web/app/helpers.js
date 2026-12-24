@@ -98,6 +98,9 @@ const THEMES = [
   "block-world",
   "cozy-home",
   "christmas",
+  "easter",
+  "may-17",
+  "halloween",
 ];
 
 export function getTheme() {
@@ -112,12 +115,23 @@ export function setTheme(theme) {
   applyTheme();
 }
 
+// Whether the holiday themes switch on by themselves. Off by default. In
+// season one replaces the chosen theme, which comes back afterwards.
+export const getSeasonalThemes = () => !!localStorage.getItem("chores.seasonalThemes");
+export function setSeasonalThemes(on) {
+  if (on) localStorage.setItem("chores.seasonalThemes", "1");
+  else localStorage.removeItem("chores.seasonalThemes");
+  applyTheme();
+}
+// The holiday theme showing right now because of that, or "".
+export const currentSeason = () => (getSeasonalThemes() ? seasonalTheme(new Date()) : "");
+
 // Sets data-theme (or clears it, for "follow the OS") and syncs the browser
 // chrome color to match. Reads --bg back off the CSSOM rather than
 // hardcoding per-theme hex values here, so app.css stays the only place a
 // theme's palette is actually defined.
 export function applyTheme() {
-  const theme = getTheme();
+  const theme = currentSeason() || getTheme();
   if (theme) document.documentElement.setAttribute("data-theme", theme);
   else document.documentElement.removeAttribute("data-theme");
   const meta = document.getElementById("theme-color-meta");

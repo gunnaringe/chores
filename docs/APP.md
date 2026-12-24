@@ -575,11 +575,18 @@ existed), **Light**, **Dark**, **Retro**, **Playful**, **Hacker**, **High
 Contrast**, **Fairytale Forest**, **Pirate Map**,
 **Underwater World**, **Robot Workshop**, **Cabin & Outdoors**, **Monster
 Lab**, **Dinosaur Park**, **Mission Base**, **Block World**, **Cozy
-Home**, and **Christmas**. Like the language and currency choices, it's purely a
+Home**, **Christmas**, **Easter**, **17 May** and **Halloween**. Like the language and currency choices, it's purely a
 `localStorage` preference on that device and never reaches the server.
 Each theme is a block of CSS custom properties in `web/app.css`
 (`:root[data-theme="..."]`); add one there and an entry in `THEME_OPTIONS`
 in `web/app/shell.js` to add another.
+
+The last four can **switch on by themselves for the holidays**, off by default
+and also a choice per device: Christmas from 1 December to 6 January, Easter
+from the Friday before Palm Sunday to Easter Monday, 17 May from 10 to 17 May
+(only on a device in the Europe/Oslo time zone) and Halloween from 24 to 31
+October. The chosen theme comes back afterwards. The dates are in
+`seasonalTheme()` in `web/theme.js`, which runs before the first paint.
 
 **Hacker** is the one theme with more than tokens: it matches the hacker
 theme on clock.apphub.casa — the VT323 pixel font (self-hosted in

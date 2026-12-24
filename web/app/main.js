@@ -4,7 +4,7 @@
 // globals.
 
 import { loadAuth, loadFamilyData, loadMembership, loadPushConfig, selectMembership, setFamilyId, setUserId, state, withError } from "./state.js";
-import { applyTheme, getTheme } from "./helpers.js";
+import { applyTheme } from "./helpers.js";
 import { bootDashboard, isDashboardRoute } from "./dashboard.js";
 import { startSnow } from "./snow.js";
 import { syncPushLanguage } from "./push.js";
@@ -29,7 +29,7 @@ document.addEventListener("click", (e) => {
 applyTheme();
 if (window.matchMedia) {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (!getTheme()) applyTheme();
+    applyTheme();
   });
 }
 startSnow();
