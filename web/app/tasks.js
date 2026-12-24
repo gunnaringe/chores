@@ -184,6 +184,7 @@ function renderTaskList() {
     const assignedNames = (t_.childIds || []).map((id) => (usersById.get(id) ? usersById.get(id).name : "?")).join(", ");
     const turnUser = t_.turnChildId && usersById.get(t_.turnChildId);
     const assigned = turnUser && t_.childIds.length > 1 ? t("taskList.turns", { names: assignedNames, name: turnUser.name }) : assignedNames;
+    const swappedTo = usersById.get(t_.swappedToChildId);
     const confirmingDelete = confirmingDeleteTaskId === t_.id;
     const row = el(`
       <div class="row">
@@ -193,7 +194,7 @@ function renderTaskList() {
             <div class="task-title">${escapeHtml(t_.title)} ${classificationPillHtml(t_)} ${
               t_.active === false ? `<span class="pill">${escapeHtml(t("taskList.paused"))}</span>` : ""
             }</div>
-            <div class="task-meta">${formatAmount(t_.price)} · ${escapeHtml(repeatLabel(t_))}${t_.description ? " · " + escapeHtml(t_.description) : ""}${assigned ? " · " + escapeHtml(assigned) : ""}</div>
+            <div class="task-meta">${formatAmount(t_.price)} · ${escapeHtml(repeatLabel(t_))}${t_.description ? " · " + escapeHtml(t_.description) : ""}${assigned ? " · " + escapeHtml(assigned) : ""}${swappedTo ? " · " + escapeHtml(t("taskList.swappedTo", { name: swappedTo.name })) : ""}</div>
           </div>
         </div>
         <div class="actions">

@@ -1,10 +1,11 @@
 // The Today tab (parents, and the kiosk, which shows the same view) and a
 // child's own checklist — both built from renderOccurrenceRow().
 
-import { isParent, isTicked, state, tickOccurrence } from "./state.js";
+import { call } from "./api.js";
+import { isParent, isTicked, loadFamilyData, state, tickOccurrence, withError } from "./state.js";
 import { renderAdjustmentLine } from "./balance.js";
 import { renderGoalCard, renderGoalProgress } from "./goal.js";
-import { avatarHtml, el, escapeHtml, formatAmount, formatDateStr, formatSignedAmount, groupOccurrencesByClassification, isOptionalTask, taskIconHtml } from "./helpers.js";
+import { avatarHtml, el, escapeHtml, formatAmount, formatDateStr, formatSignedAmount, groupOccurrencesByClassification, isOptionalTask, taskIconHtml, todayStr } from "./helpers.js";
 import { render, renderSwitcherChip } from "./shell.js";
 import { renderWeekCard } from "./week.js";
 import { setDashboardSelectedChildId } from "./dashboard.js";
@@ -19,6 +20,9 @@ import { setDashboardSelectedChildId } from "./dashboard.js";
 // The description sits on its own line, clamped to two lines so a long one
 // can't take over a card; tapping the text shows all of it. A done row is
 // dimmed and struck through so what's left stands out at a glance.
+//
+// For a parent, a chore the children take in turn also gets a button to give
+// today's turn to another of them.
 function renderOccurrenceRow(occ) {
   const done = !!occ.completedAt;
   const waiting = !done && !!occ.claimedAt;
@@ -27,16 +31,20 @@ function renderOccurrenceRow(occ) {
   const approving = waiting && !state.dashboardMode && isParent();
   const status = done ? "done" : waiting ? "waiting" : "todo";
   const action = approving ? t("today.approve") : done || waiting ? t("childTasks.markNotDone") : t("childTasks.markDone");
+  const task = todaysTurnTask(occ);
+  const swapping = !!task && status === "todo" && swapOpen === occ.taskId;
+  const instead = task && task.swappedToChildId === occ.childId && state.users.find((u) => u.id === task.turnChildId);
   const row = el(`
     <div class="row occurrence-row${done ? " done" : ""}">
       <div class="task-row-main">
         ${taskIconHtml(occ)}
         <div class="task-row-text">
           <div class="task-title">${escapeHtml(occ.title)}</div>
-          <div class="task-meta">${formatAmount(occ.amount)}${waiting ? ` · <span class="waiting-text">${escapeHtml(t("today.waiting"))}</span>` : ""}</div>
+          <div class="task-meta">${formatAmount(occ.amount)}${waiting ? ` · <span class="waiting-text">${escapeHtml(t("today.waiting"))}</span>` : ""}${instead ? ` · ${escapeHtml(t("today.insteadOf", { name: instead.name }))}` : ""}</div>
           ${occ.description ? `<div class="task-desc">${escapeHtml(occ.description)}</div>` : ""}
         </div>
       </div>
+      ${task && status === "todo" ? `<button type="button" class="secondary btn-icon swap-btn" aria-expanded="${swapping}" title="${escapeHtml(t("today.swapTurn"))}" aria-label="${escapeHtml(t("today.swapTurn"))}"><span class="material-symbols-outlined">swap_horiz</span></button>` : ""}
       <button class="checkbtn ${status}" aria-pressed="${done || waiting}" title="${escapeHtml(action)}"><span class="material-symbols-outlined">${waiting && !approving ? "hourglass_top" : "check"}</span></button>
     </div>
   `);
@@ -44,8 +52,45 @@ function renderOccurrenceRow(occ) {
   if (desc) {
     row.querySelector(".task-row-text").addEventListener("click", () => desc.classList.toggle("expanded"));
   }
-  row.querySelector("button").addEventListener("click", () => tickOccurrence(occ, status === "todo" || approving));
+  row.querySelector(".checkbtn").addEventListener("click", () => tickOccurrence(occ, status === "todo" || approving));
+  const swapBtn = row.querySelector(".swap-btn");
+  if (swapBtn) {
+    swapBtn.addEventListener("click", () => {
+      swapOpen = swapping ? null : occ.taskId;
+      render();
+    });
+  }
+  if (swapping) row.appendChild(renderSwapPicker(occ, task));
   return row;
+}
+
+// The task whose turns a parent can swap from this row; undefined for any
+// other row, and for children and the kiosk.
+function todaysTurnTask(occ) {
+  if (state.dashboardMode || !isParent() || occ.dueDate !== todayStr()) return undefined;
+  return state.tasks.find((t_) => t_.id === occ.taskId && t_.turnChildId && t_.childIds.length > 1);
+}
+
+let swapOpen = null; // id of the task whose "who does it today?" is open
+
+function renderSwapPicker(occ, task) {
+  const picker = el(`<div class="swap-picker"><div class="section-label">${escapeHtml(t("today.swapHeading"))}</div><div class="chip-group"></div></div>`);
+  task.childIds.forEach((id) => {
+    const child = state.users.find((u) => u.id === id);
+    if (!child) return;
+    const current = id === occ.childId;
+    const btn = el(`<button type="button" class="toggle-chip${current ? " active" : ""}" aria-pressed="${current}">${escapeHtml(child.name)}</button>`);
+    btn.addEventListener("click", () => {
+      swapOpen = null;
+      if (current) return render();
+      withError(async () => {
+        await call("SwapTurn", { taskId: task.id, dueDate: occ.dueDate, childId: id });
+        await loadFamilyData();
+      });
+    });
+    picker.querySelector(".chip-group").appendChild(btn);
+  });
+  return picker;
 }
 
 // A cheer once a child's required chores for today are all ticked off —
@@ -96,6 +141,7 @@ const catchUpOpen = new Set();
 
 export function resetTodayUiState() {
   catchUpOpen.clear();
+  swapOpen = null;
 }
 
 // Yesterday's chores nobody ticked off, for a chore done late in the evening

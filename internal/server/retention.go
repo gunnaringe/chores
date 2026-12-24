@@ -80,6 +80,10 @@ func (s *Server) purgeExpiredOccurrences(ctx context.Context, now time.Time) (de
 		}
 		deleted, _ = res.RowsAffected()
 
+		if _, err := q.ExecContext(ctx, `DELETE FROM turn_swaps WHERE due_date < ?`, cutoff); err != nil {
+			return fmt.Errorf("purge turn swaps: %w", err)
+		}
+
 		// Soft-deleted tasks are kept only so their occurrences can resolve
 		// a title; once those have aged out, the row has no readers left.
 		//

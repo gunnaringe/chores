@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -215,3 +216,134 @@ func TestUpdateTask_ASecondEditLeavesEarlierDaysAlone(t *testing.T) {
 		t.Errorf("Dave has %d recorded days from before the chore was theirs (%v), want 0", n, err)
 	}
 }
+
+func (r rotationFixture) swap(ctx context.Context, childID string, day int) error {
+	_, err := r.s.SwapTurn(ctx, connect.NewRequest(&v1.SwapTurnRequest{TaskId: r.taskID, ChildId: childID, DueDate: daysFromToday(day)}))
+	return err
+}
+
+func (r rotationFixture) mustSwap(t *testing.T, childID string) {
+	t.Helper()
+	if err := r.swap(r.parent, childID, 0); err != nil {
+		t.Fatalf("SwapTurn: %v", err)
+	}
+}
+
+func TestSwapTurn_OnlyMovesToday(t *testing.T) {
+	for _, tc := range []struct {
+		rotation v1.TaskRotation
+		child    func(rotationFixture) string
+	}{
+		{eachTime, func(r rotationFixture) string { return r.cleo }},
+		{weekly, func(r rotationFixture) string {
+			task, err := r.s.ListTasks(r.parent, connect.NewRequest(&v1.ListTasksRequest{FamilyId: r.family}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if task.Msg.Tasks[0].TurnChildId == r.cleo {
+				return r.ben
+			}
+			return r.cleo
+		}},
+	} {
+		r := newRotationFixture(t, tc.rotation)
+		before := r.who(t, -10, 10)
+		child := tc.child(r)
+		r.mustSwap(t, child)
+
+		swapped := slices.Clone(before)
+		swapped[10] = r.name(child)
+		want(t, "swapped", r.who(t, -10, 10), swapped...)
+
+		tasks, err := r.s.ListTasks(r.parent, connect.NewRequest(&v1.ListTasksRequest{FamilyId: r.family}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := tasks.Msg.Tasks[0]; r.name(got.TurnChildId) != before[10] || got.SwappedToChildId != child {
+			t.Errorf("task: turn %s, swapped to %s", r.name(got.TurnChildId), r.name(got.SwappedToChildId))
+		}
+
+		// An edit that leaves the turns alone leaves the swap too.
+		r.change(t, func(q *v1.UpdateTaskRequest) { q.Price = money(200) })
+		want(t, "after a new price", r.who(t, -10, 10), swapped...)
+
+		r.mustSwap(t, tasks.Msg.Tasks[0].TurnChildId)
+		want(t, "swapped back", r.who(t, -10, 10), before...)
+	}
+}
+
+func TestSwapTurn_WhoCanTick(t *testing.T) {
+	r := newRotationFixture(t, eachTime)
+	// Ticked and taken back, so Ada has a stored row for today.
+	r.mustComplete(t, 0)
+	if err := r.swap(r.parent, r.ben, 0); codeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("already ticked: %v, want failed_precondition", err)
+	}
+	if _, err := r.s.UncompleteTask(r.parent, connect.NewRequest(&v1.UncompleteTaskRequest{TaskId: r.taskID, ChildId: r.ada, DueDate: daysFromToday(0)})); err != nil {
+		t.Fatal(err)
+	}
+	r.mustSwap(t, r.ben)
+	want(t, "today", r.who(t, 0, 0), "Ben")
+
+	r.childID = r.cleo
+	if err := r.complete(r.kiosk, daysFromToday(0)); codeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("Cleo: %v, want invalid_argument", err)
+	}
+	r.childID = r.ben
+	if err := r.complete(r.kiosk, daysFromToday(0)); err != nil {
+		t.Errorf("Ben: %v", err)
+	}
+}
+
+func TestSwapTurn_ThePastKeepsIt(t *testing.T) {
+	r := newRotationFixture(t, eachTime)
+	// As if it had been swapped yesterday, when it was Cleo's turn.
+	if _, err := r.s.db.Exec(`INSERT INTO turn_swaps (task_id, due_date, child_id) VALUES (?, ?, ?)`, r.taskID, daysFromToday(-1), r.ben); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "yesterday", r.who(t, -2, 1), "Ben", "Ben", "Ada", "Ben")
+	r.change(t, func(q *v1.UpdateTaskRequest) { q.TurnChildId = r.cleo })
+	want(t, "after an edit", r.who(t, -2, 1), "Ben", "Ben", "Cleo", "Ada")
+	if _, err := r.s.RemoveChild(r.parent, connect.NewRequest(&v1.RemoveChildRequest{ChildId: r.cleo})); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "Cleo removed", r.who(t, -2, 1), "Ben", "Ben", "Ada", "Ben")
+}
+
+func TestSwapTurn_ChangingTheTurnsDropsIt(t *testing.T) {
+	r := newRotationFixture(t, eachTime)
+	r.mustSwap(t, r.ben)
+	r.change(t, func(q *v1.UpdateTaskRequest) { q.TurnChildId = r.cleo })
+	want(t, "turn given to Cleo", r.who(t, 0, 2), "Cleo", "Ada", "Ben")
+
+	r.mustSwap(t, r.ben)
+	r.change(t, func(q *v1.UpdateTaskRequest) { q.ChildIds = []string{r.cleo, r.ada} })
+	want(t, "Ben taken off", r.who(t, 0, 2), "Cleo", "Ada", "Cleo")
+
+	r.mustSwap(t, r.ada)
+	if _, err := r.s.RemoveChild(r.parent, connect.NewRequest(&v1.RemoveChildRequest{ChildId: r.ada})); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "Ada removed", r.who(t, 0, 1), "Cleo", "Cleo")
+}
+
+func TestSwapTurn_Refuses(t *testing.T) {
+	r := newRotationFixture(t, eachTime)
+	for what, tc := range map[string]struct {
+		err  error
+		want connect.Code
+	}{
+		"the kiosk":        {r.swap(r.kiosk, r.ben, 0), connect.CodePermissionDenied},
+		"yesterday":        {r.swap(r.parent, r.ben, -1), connect.CodeInvalidArgument},
+		"tomorrow":         {r.swap(r.parent, r.ben, 1), connect.CodeInvalidArgument},
+		"someone else":     {r.swap(r.parent, "nobody", 0), connect.CodeInvalidArgument},
+		"another family":   {r.swap(withIdentity("stranger"), r.ben, 0), connect.CodePermissionDenied},
+		"not taking turns": {newRotationFixture(t, 0).swapSelf(), connect.CodeInvalidArgument},
+	} {
+		if codeOf(tc.err) != tc.want {
+			t.Errorf("%s: %v, want %v", what, tc.err, tc.want)
+		}
+	}
+}
+
+func (r rotationFixture) swapSelf() error { return r.swap(r.parent, r.ben, 0) }

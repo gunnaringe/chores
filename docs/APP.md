@@ -246,11 +246,16 @@ only they can have it ticked off.
 - An edit keeps whose turn it is, unless it changes that. When the child who
   has the turn is taken off the chore or removed from the family, it passes to
   the next one.
+- A parent can give today's turn to another of the children, from the arrows
+  next to the chore on Today, until it's ticked off. Every later turn stays as
+  it was. Choosing the child whose turn it was undoes it, and so does an edit
+  that changes the turns, the children or the schedule.
 - Past days stay with the child who had them, whatever changes later.
 - The turn follows the calendar: a missed turn isn't carried over, and turns
   go on counting while a chore is paused.
 - Turns are worked out from the schedule and `tasks.rotation_from`, not
-  stored (`internal/server/rotation.go`).
+  stored (`internal/server/rotation.go`). Only swapped ones are, in
+  `turn_swaps`.
 
 ### Parent approval
 
@@ -800,7 +805,7 @@ family it belongs to, but only for the permissions the key was created with:
 | --- | --- |
 | Read | every `List*`/`Get*` RPC and `GetMyMembership` |
 | Tick off tasks | `CompleteTask`, `UncompleteTask` |
-| Manage tasks | `CreateTask`, `UpdateTask`, `DeleteTask` |
+| Manage tasks | `CreateTask`, `UpdateTask`, `SwapTurn`, `DeleteTask` |
 | Manage children | `CreateUser`, `RemoveChild`, `SetSavingsGoal`, `DeleteSavingsGoal` |
 | Payouts | `CreatePayout`, `DeletePayout`, `CreateAdjustment`, `DeleteAdjustment` |
 | Family admin | creating, renaming and deleting families, the kiosk key, invitations, `UpdateUser`, `LeaveFamily` |

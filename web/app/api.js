@@ -19,6 +19,7 @@ const ERROR_KEYS_BY_MESSAGE = [
   ["due_date is in the future", "errors.futureDate"],
   ["only a parent can change a chore from before yesterday", "errors.tooLongAgo"],
   ["task is not due on due_date", "errors.notDue"],
+  ["the task is already ticked off", "errors.alreadyTicked"],
   ["amount must be greater than zero", "accounting.amountPositive"],
   ["amount exceeds the child's outstanding balance", "accounting.amountExceedsBalance"],
   ["you're the last parent in this family", "errors.lastParent"],

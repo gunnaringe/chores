@@ -74,6 +74,8 @@ const (
 	// ChoresServiceUpdateTaskProcedure is the fully-qualified name of the ChoresService's UpdateTask
 	// RPC.
 	ChoresServiceUpdateTaskProcedure = "/chores.v1.ChoresService/UpdateTask"
+	// ChoresServiceSwapTurnProcedure is the fully-qualified name of the ChoresService's SwapTurn RPC.
+	ChoresServiceSwapTurnProcedure = "/chores.v1.ChoresService/SwapTurn"
 	// ChoresServiceDeleteTaskProcedure is the fully-qualified name of the ChoresService's DeleteTask
 	// RPC.
 	ChoresServiceDeleteTaskProcedure = "/chores.v1.ChoresService/DeleteTask"
@@ -172,6 +174,7 @@ type ChoresServiceClient interface {
 	RemoveChild(context.Context, *connect.Request[v1.RemoveChildRequest]) (*connect.Response[v1.RemoveChildResponse], error)
 	CreateTask(context.Context, *connect.Request[v1.CreateTaskRequest]) (*connect.Response[v1.CreateTaskResponse], error)
 	UpdateTask(context.Context, *connect.Request[v1.UpdateTaskRequest]) (*connect.Response[v1.UpdateTaskResponse], error)
+	SwapTurn(context.Context, *connect.Request[v1.SwapTurnRequest]) (*connect.Response[v1.SwapTurnResponse], error)
 	DeleteTask(context.Context, *connect.Request[v1.DeleteTaskRequest]) (*connect.Response[v1.DeleteTaskResponse], error)
 	ListTasks(context.Context, *connect.Request[v1.ListTasksRequest]) (*connect.Response[v1.ListTasksResponse], error)
 	ListTaskOccurrences(context.Context, *connect.Request[v1.ListTaskOccurrencesRequest]) (*connect.Response[v1.ListTaskOccurrencesResponse], error)
@@ -294,6 +297,12 @@ func NewChoresServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+ChoresServiceUpdateTaskProcedure,
 			connect.WithSchema(choresServiceMethods.ByName("UpdateTask")),
+			connect.WithClientOptions(opts...),
+		),
+		swapTurn: connect.NewClient[v1.SwapTurnRequest, v1.SwapTurnResponse](
+			httpClient,
+			baseURL+ChoresServiceSwapTurnProcedure,
+			connect.WithSchema(choresServiceMethods.ByName("SwapTurn")),
 			connect.WithClientOptions(opts...),
 		),
 		deleteTask: connect.NewClient[v1.DeleteTaskRequest, v1.DeleteTaskResponse](
@@ -477,6 +486,7 @@ type choresServiceClient struct {
 	removeChild               *connect.Client[v1.RemoveChildRequest, v1.RemoveChildResponse]
 	createTask                *connect.Client[v1.CreateTaskRequest, v1.CreateTaskResponse]
 	updateTask                *connect.Client[v1.UpdateTaskRequest, v1.UpdateTaskResponse]
+	swapTurn                  *connect.Client[v1.SwapTurnRequest, v1.SwapTurnResponse]
 	deleteTask                *connect.Client[v1.DeleteTaskRequest, v1.DeleteTaskResponse]
 	listTasks                 *connect.Client[v1.ListTasksRequest, v1.ListTasksResponse]
 	listTaskOccurrences       *connect.Client[v1.ListTaskOccurrencesRequest, v1.ListTaskOccurrencesResponse]
@@ -574,6 +584,11 @@ func (c *choresServiceClient) CreateTask(ctx context.Context, req *connect.Reque
 // UpdateTask calls chores.v1.ChoresService.UpdateTask.
 func (c *choresServiceClient) UpdateTask(ctx context.Context, req *connect.Request[v1.UpdateTaskRequest]) (*connect.Response[v1.UpdateTaskResponse], error) {
 	return c.updateTask.CallUnary(ctx, req)
+}
+
+// SwapTurn calls chores.v1.ChoresService.SwapTurn.
+func (c *choresServiceClient) SwapTurn(ctx context.Context, req *connect.Request[v1.SwapTurnRequest]) (*connect.Response[v1.SwapTurnResponse], error) {
+	return c.swapTurn.CallUnary(ctx, req)
 }
 
 // DeleteTask calls chores.v1.ChoresService.DeleteTask.
@@ -727,6 +742,7 @@ type ChoresServiceHandler interface {
 	RemoveChild(context.Context, *connect.Request[v1.RemoveChildRequest]) (*connect.Response[v1.RemoveChildResponse], error)
 	CreateTask(context.Context, *connect.Request[v1.CreateTaskRequest]) (*connect.Response[v1.CreateTaskResponse], error)
 	UpdateTask(context.Context, *connect.Request[v1.UpdateTaskRequest]) (*connect.Response[v1.UpdateTaskResponse], error)
+	SwapTurn(context.Context, *connect.Request[v1.SwapTurnRequest]) (*connect.Response[v1.SwapTurnResponse], error)
 	DeleteTask(context.Context, *connect.Request[v1.DeleteTaskRequest]) (*connect.Response[v1.DeleteTaskResponse], error)
 	ListTasks(context.Context, *connect.Request[v1.ListTasksRequest]) (*connect.Response[v1.ListTasksResponse], error)
 	ListTaskOccurrences(context.Context, *connect.Request[v1.ListTaskOccurrencesRequest]) (*connect.Response[v1.ListTaskOccurrencesResponse], error)
@@ -845,6 +861,12 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 		ChoresServiceUpdateTaskProcedure,
 		svc.UpdateTask,
 		connect.WithSchema(choresServiceMethods.ByName("UpdateTask")),
+		connect.WithHandlerOptions(opts...),
+	)
+	choresServiceSwapTurnHandler := connect.NewUnaryHandler(
+		ChoresServiceSwapTurnProcedure,
+		svc.SwapTurn,
+		connect.WithSchema(choresServiceMethods.ByName("SwapTurn")),
 		connect.WithHandlerOptions(opts...),
 	)
 	choresServiceDeleteTaskHandler := connect.NewUnaryHandler(
@@ -1039,6 +1061,8 @@ func NewChoresServiceHandler(svc ChoresServiceHandler, opts ...connect.HandlerOp
 			choresServiceCreateTaskHandler.ServeHTTP(w, r)
 		case ChoresServiceUpdateTaskProcedure:
 			choresServiceUpdateTaskHandler.ServeHTTP(w, r)
+		case ChoresServiceSwapTurnProcedure:
+			choresServiceSwapTurnHandler.ServeHTTP(w, r)
 		case ChoresServiceDeleteTaskProcedure:
 			choresServiceDeleteTaskHandler.ServeHTTP(w, r)
 		case ChoresServiceListTasksProcedure:
@@ -1156,6 +1180,10 @@ func (UnimplementedChoresServiceHandler) CreateTask(context.Context, *connect.Re
 
 func (UnimplementedChoresServiceHandler) UpdateTask(context.Context, *connect.Request[v1.UpdateTaskRequest]) (*connect.Response[v1.UpdateTaskResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.UpdateTask is not implemented"))
+}
+
+func (UnimplementedChoresServiceHandler) SwapTurn(context.Context, *connect.Request[v1.SwapTurnRequest]) (*connect.Response[v1.SwapTurnResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chores.v1.ChoresService.SwapTurn is not implemented"))
 }
 
 func (UnimplementedChoresServiceHandler) DeleteTask(context.Context, *connect.Request[v1.DeleteTaskRequest]) (*connect.Response[v1.DeleteTaskResponse], error) {

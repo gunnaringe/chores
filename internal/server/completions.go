@@ -268,7 +268,11 @@ func (s *Server) checkCompletionDate(ctx context.Context, task *v1.Task, childID
 	if err != nil || !ok {
 		return notDue
 	}
-	mine, err := turnFunc(task, spec, due)
+	swaps, err := s.turnSwaps(ctx, s.ro, task.GetFamilyId())
+	if err != nil {
+		return connect.NewError(connect.CodeInternal, err)
+	}
+	mine, err := turnFunc(task, spec, due, swaps[task.GetId()])
 	if err != nil {
 		return connect.NewError(connect.CodeInternal, err)
 	}

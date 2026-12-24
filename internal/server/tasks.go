@@ -293,6 +293,12 @@ func (s *Server) UpdateTask(ctx context.Context, req *connect.Request[v1.UpdateT
 		if err := s.setTaskAssignments(ctx, q, taskID, childIDs); err != nil {
 			return fmt.Errorf("assign task: %w", err)
 		}
+		// The parent has just said whose turn it is now.
+		if turnsChanged {
+			if _, err := q.ExecContext(ctx, `DELETE FROM turn_swaps WHERE task_id = ? AND due_date >= ?`, taskID, todayStr); err != nil {
+				return fmt.Errorf("drop swapped turn: %w", err)
+			}
+		}
 		return nil
 	})
 	if errors.Is(err, notFound) {
@@ -306,7 +312,9 @@ func (s *Server) UpdateTask(ctx context.Context, req *connect.Request[v1.UpdateT
 	if err != nil {
 		return nil, err
 	}
-	task.TurnChildId = turnChild(task, today)
+	if err := s.setTurns(ctx, []*v1.Task{task}, task.FamilyId, today); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 	return connect.NewResponse(&v1.UpdateTaskResponse{Task: task}), nil
 }
 
@@ -441,7 +449,9 @@ func (s *Server) ListTasks(ctx context.Context, req *connect.Request[v1.ListTask
 	}
 	for _, t := range tasks {
 		t.ChildIds = assignments[t.GetId()]
-		t.TurnChildId = turnChild(t, today)
+	}
+	if err := s.setTurns(ctx, tasks, familyID, today); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
 	return connect.NewResponse(&v1.ListTasksResponse{Tasks: tasks}), nil
